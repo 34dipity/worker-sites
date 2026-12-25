@@ -25,3 +25,9 @@ test("account alerts preserve five policies and both usage limits", () => {
 		});
 	}
 });
+
+test("import keeps the disabled Worker issues notification", () => {
+	const rules = JSON.parse(readFileSync("account/policies.json", "utf8"));
+	for (const [name, rule] of Object.entries(rules))
+		assert.equal(rule.enabled, name !== "Worker issues");
+});
