@@ -16,7 +16,7 @@ Cloudflare domain access varies independently.
 
 Use separate [workspaces](https://developer.hashicorp.com/terraform/cloud-docs/workspaces/settings) for each site's domain and GitHub environment.
 Read both configurations from one site definition.
-Keep service monitors and account alerts in separate workspaces.
+Manage account notifications in a separate workspace.
 Run plans locally with credentials for the selected provider.
 Keep imports separate from creation.
 
