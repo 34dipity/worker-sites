@@ -20,3 +20,5 @@ override.tf.json
 *_override.tf.json
 .DS_Store
 /tools/target/
+node_modules/
+.wrangler/
