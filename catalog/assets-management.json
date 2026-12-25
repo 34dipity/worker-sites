@@ -3,5 +3,11 @@
 	"worker": "assets-management-support",
 	"hostname": "assets-management.yasunobu.dev",
 	"environment": "website-production",
-	"approval": false
+	"approval": false,
+	"publication": {
+		"auth": "token",
+		"workflow": "website",
+		"project": "assets-management",
+		"config": "ci_website"
+	}
 }
