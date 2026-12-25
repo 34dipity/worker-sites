@@ -66,3 +66,52 @@ fn destination_requires_a_registered_workflow_on_main() {
             .success()
     );
 }
+
+#[test]
+fn only_static_sites_keep_their_publication_credentials() {
+    let destination = |name: &str, event: &str| {
+        let repo = format!("34dipity/{name}");
+        let workflow = if name == "yasunobu.dev" {
+            "deploy"
+        } else {
+            "website"
+        };
+        Command::new(env!("CARGO_BIN_EXE_worker-sites"))
+            .current_dir("..")
+            .arg("destination")
+            .env("GITHUB_REPOSITORY", &repo)
+            .env("GITHUB_REF", "refs/heads/main")
+            .env("GITHUB_EVENT_NAME", event)
+            .env(
+                "GITHUB_WORKFLOW_REF",
+                format!("{repo}/.github/workflows/{workflow}.yml@refs/heads/main"),
+            )
+            .output()
+            .unwrap()
+    };
+    for (repo, auth, project, config) in [
+        ("gymemo", "oidc", "gymemo", "ci_website"),
+        (
+            "assets-management",
+            "token",
+            "assets-management",
+            "ci_website",
+        ),
+        ("yasunobu.dev", "token", "yasunobu-dev", "prd"),
+    ] {
+        let result = destination(repo, "workflow_dispatch");
+        assert_eq!(result.status.code(), Some(0));
+        let output = String::from_utf8(result.stdout).unwrap();
+        for pair in [
+            format!("auth={auth}"),
+            format!("project={project}"),
+            format!("config={config}"),
+        ] {
+            assert!(output.lines().any(|l| l == pair));
+        }
+        assert_eq!(destination(repo, "push").status.success(), auth == "token");
+    }
+    for repo in ["Hellooo", "public-phonebook"] {
+        assert!(!destination(repo, "workflow_dispatch").status.success());
+    }
+}
