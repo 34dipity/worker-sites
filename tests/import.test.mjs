@@ -10,11 +10,11 @@ import {
 	symlinkSync,
 	writeFileSync,
 } from "node:fs";
-import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
+import { serve } from "./cloudflare-api.mts";
 
 async function setup(t, exists = true, zone, policies) {
 	const root = policies ? "account" : "sites";
@@ -24,41 +24,7 @@ async function setup(t, exists = true, zone, policies) {
 	);
 	const dir = mkdtempSync(resolve(tmpdir(), "worker-plan-"));
 	t.after(() => rmSync(dir, { force: true, recursive: true }));
-	const account = "a".repeat(32);
-	const domain = {
-		id: "b".repeat(32),
-		hostname: "sakashita.yasunobu.dev",
-		service: "yasunobu-homepage",
-		zone_id: "c".repeat(32),
-		enabled: true,
-		previews_enabled: false,
-	};
-	const requests = [];
-	const server = createServer((req, res) => {
-		const u = new URL(req.url, "http://localhost");
-		const path = `/accounts/${account}/workers/domains`;
-		const base = `/accounts/${account}/alerting/v3/policies`;
-		const match =
-			policies &&
-			(u.pathname === base
-				? policies
-				: policies.find((p) => u.pathname === `${base}/${p.id}`));
-		const list =
-			u.pathname === path && u.searchParams.get("hostname") === domain.hostname;
-		requests.push(req.method);
-		const ok = Boolean(match) || list || u.pathname === `${path}/${domain.id}`;
-		res.writeHead(ok ? 200 : 404, { "content-type": "application/json" });
-		res.end(
-			JSON.stringify({
-				success: ok,
-				result: match ?? (list ? (exists ? [domain] : []) : domain),
-				errors: [],
-				messages: [],
-			}),
-		);
-	});
-	await new Promise((r) => server.listen(0, "127.0.0.1", r));
-	t.after(() => server.close());
+	const { account, port, requests } = await serve(t, exists, policies);
 	for (const name of ["catalog", "modules"])
 		symlinkSync(resolve(name), resolve(dir, name));
 	const cwd = resolve(dir, root);
@@ -69,7 +35,7 @@ async function setup(t, exists = true, zone, policies) {
 		copyFileSync("account/policies.json", resolve(cwd, "policies.json"));
 	writeFileSync(
 		resolve(cwd, "fixture.tf"),
-		`provider "cloudflare" { base_url = "http://127.0.0.1:${server.address().port}/" }`,
+		`provider "cloudflare" { base_url = "http://127.0.0.1:${port}/" }`,
 	);
 	const tf = (...args) =>
 		promisify(execFile)("terraform", args, {
@@ -179,10 +145,9 @@ test("saved domain plans are bound to the selected site", async (t) => {
 });
 
 test("Cloudflare fixture rejects requests outside the declared APIs", async (t) => {
-	assert.ok(existsSync("tests/cloudflare-api.mts"));
-	const { serve } = await import("./cloudflare-api.mts");
 	const { port, requests } = await serve(t, true);
 	const response = await fetch(`http://127.0.0.1:${port}/unregistered`);
+	assert.equal(response.headers.get("content-type"), "application/json");
 	assert.equal(response.status, 404);
 	await response.text();
 	assert.deepEqual(requests, ["GET"]);
