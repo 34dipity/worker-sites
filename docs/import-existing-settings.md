@@ -30,6 +30,21 @@ Use a token scoped to the intended account and operation.
 Keep credentials, account IDs, notification addresses, and Terraform state out of Git.
 Restrict access to state because data sources can include other account settings.
 
+## Check registered workspaces
+
+Run `mise x -- just catalog` to list the expected workspaces without signing in.
+After configuring access, run `mise x -- just check-live` from the repository root.
+The command runs one plan for each domain, each configured GitHub environment, and the shared notification policies.
+It uses [`TF_WORKSPACE`](https://developer.hashicorp.com/terraform/language/block/terraform#environment-variables-for-the-cloud-block) to select existing workspaces.
+It never applies a plan.
+
+Expect zero imports and no remote changes on every line.
+The command stops at the first error, proposed change, or pending import.
+Workspaces later in the list remain unchecked.
+Review the named workspace with `mise x -- just plan <workspace>` after replacing `<workspace>` with its name.
+Resolve the cause and repeat the full check.
+Follow the separate import procedure for a site awaiting adoption.
+
 ## Check and import
 
 Inspect the homepage environment and its deployment policy.

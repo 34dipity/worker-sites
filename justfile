@@ -1,9 +1,13 @@
 default:
     @just --list
 
-# Check site definitions and publication targets.
+# Validate site definitions and list the registered workspaces.
 catalog:
     cargo run --locked --quiet --manifest-path tools/Cargo.toml -- catalog
+
+# Require empty plans across all registered workspaces.
+check-live:
+    cargo run --locked --quiet --manifest-path tools/Cargo.toml -- check-live
 
 # Verify that a plan contains imports or unchanged resources.
 plan workspace:

@@ -14,7 +14,7 @@ use std::{
 #[derive(Parser)]
 #[command(about = "Check existing Worker site infrastructure")]
 enum Task {
-    #[command(about = "Check site definitions for conflicting destinations")]
+    #[command(about = "Validate the site catalog and list Terraform workspaces")]
     Catalog,
     #[command(about = "Resolve publication settings from the calling workflow")]
     Destination,
@@ -27,6 +27,8 @@ enum Task {
     Unpack,
     #[command(about = "Check a static Worker configuration before publication")]
     StaticConfig { worker: String },
+    #[command(about = "Require an empty plan in every registered workspace")]
+    CheckLive,
     #[command(about = "Plan existing settings without changing state")]
     Plan { workspace: String },
     #[command(about = "Record existing resources in state and verify the result")]
@@ -54,7 +56,13 @@ fn label(s: &str) -> bool {
         && s.bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
-fn catalog() -> Result<BTreeMap<String, Site>> {
+struct Catalog {
+    publishers: BTreeMap<String, Site>,
+    workspaces: BTreeSet<String>,
+}
+
+fn catalog() -> Result<Catalog> {
+    let mut workspaces = BTreeSet::from(["worker-account-alerts".to_owned()]);
     let mut publishers = BTreeMap::new();
     let mut workers = BTreeSet::new();
     let mut hosts = BTreeSet::new();
@@ -92,7 +100,9 @@ fn catalog() -> Result<BTreeMap<String, Site>> {
                 && hosts.insert(host),
             "Invalid or duplicate hostname for {name}"
         );
+        workspaces.insert(format!("worker-site-{name}"));
         if let Some(env) = s.environment.clone() {
+            workspaces.insert(format!("worker-access-{name}"));
             ensure!(
                 label(&env) && environments.insert((repo.to_ascii_lowercase(), env)),
                 "Invalid or repeated deployment environment for {name}"
@@ -113,7 +123,10 @@ fn catalog() -> Result<BTreeMap<String, Site>> {
         }
     }
     ensure!(!workers.is_empty(), "Empty site catalog");
-    Ok(publishers)
+    Ok(Catalog {
+        publishers,
+        workspaces,
+    })
 }
 
 fn site(name: &str) -> Result<Site> {
@@ -167,11 +180,17 @@ fn verify(workspace: &str, plan: &Value) -> Result<usize> {
 }
 fn main() -> Result<()> {
     let workspace = match Task::parse() {
-        Task::Catalog => return catalog().map(drop),
+        Task::Catalog => {
+            for workspace in catalog()?.workspaces {
+                println!("{workspace}");
+            }
+            return Ok(());
+        }
         Task::StaticConfig { worker } => return candidate::config(&worker),
         Task::Unpack => return candidate::unpack(),
         Task::Destination => return publication::destination(),
         Task::CheckAccess { admitted } => return protection::check(admitted),
+        Task::CheckLive => return run::check_live(),
         Task::Plan { workspace } => return run::execute(&workspace, run::Mode::Preview),
         Task::Adopt { workspace } => return run::execute(&workspace, run::Mode::Adopt),
         Task::Inspect { workspace } => workspace,

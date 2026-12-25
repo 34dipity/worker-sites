@@ -33,7 +33,10 @@ impl Settings {
 
 pub fn destination() -> Result<()> {
     let repo = var("GITHUB_REPOSITORY")?;
-    let site = catalog()?.remove(&repo).context("Unknown publisher")?;
+    let site = catalog()?
+        .publishers
+        .remove(&repo)
+        .context("Unknown publisher")?;
     let settings = site.publication.context("Publication unavailable")?;
     let workflow = settings.workflow;
     let signer = format!("{repo}/.github/workflows/{workflow}.yml");
