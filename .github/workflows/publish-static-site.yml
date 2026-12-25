@@ -7,6 +7,10 @@ on:
         description: ID of the verified archive from the calling run
         required: true
         type: string
+    secrets:
+      DOPPLER_TOKEN:
+        description: Read the caller's deployment credentials from Doppler
+        required: true
 
 permissions: {}
 
