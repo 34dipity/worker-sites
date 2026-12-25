@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { type SpawnSyncReturns, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { test } from "node:test";
 
-function plans(root, fixture, passed) {
+function plans(root: string, fixture: string, passed: number): string {
 	const path = new URL(`../${root}/`, import.meta.url);
 	assert.ok(
 		existsSync(new URL("main.tf", path)),
@@ -23,18 +23,18 @@ function plans(root, fixture, passed) {
 	return result.stdout;
 }
 
-test("domain requires one matching active Worker", () => {
+test("domain requires one matching active Worker", (): void => {
 	const report = plans("modules/domain", "existing", 4);
 	assert.match(report, /preserve_connection/);
 });
 
-test("publication preserves review policy and restricts deployments to main", () => {
+test("publication preserves review policy and restricts deployments to main", (): void => {
 	plans("modules/publication", "protection", 3);
 });
 
-test("access workspaces select only sites with a deployment environment", () => {
+test("access workspaces select only sites with a deployment environment", (): void => {
 	assert.ok(existsSync("access/main.tf"), "Missing publication root");
-	function lint(site) {
+	function lint(site: string): SpawnSyncReturns<string> {
 		const result = spawnSync("tflint", ["--chdir=access", "--no-color"], {
 			encoding: "utf8",
 			env: { ...process.env, TF_WORKSPACE: `worker-access-${site}` },
@@ -56,6 +56,6 @@ test("access workspaces select only sites with a deployment environment", () => 
 	assert.match(excluded.stdout + excluded.stderr, /Invalid index/);
 });
 
-test("monitor the directory pages and app feed at three minute intervals", () => {
+test("monitor the directory pages and app feed at three minute intervals", (): void => {
 	plans("sites/uptime", "pages", 2);
 });
