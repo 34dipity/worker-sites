@@ -19,7 +19,10 @@ enum Task {
     #[command(about = "Resolve publication settings from the calling workflow")]
     Destination,
     #[command(about = "Check the live deployment rules for the calling site")]
-    CheckAccess,
+    CheckAccess {
+        #[arg(long)]
+        admitted: Option<u64>,
+    },
     #[command(about = "Check the publication archive and extract regular files")]
     Unpack,
     #[command(about = "Check a static Worker configuration before publication")]
@@ -168,7 +171,7 @@ fn main() -> Result<()> {
         Task::StaticConfig { worker } => return candidate::config(&worker),
         Task::Unpack => return candidate::unpack(),
         Task::Destination => return publication::destination(),
-        Task::CheckAccess => return protection::check(),
+        Task::CheckAccess { admitted } => return protection::check(admitted),
         Task::Plan { workspace } => return run::execute(&workspace, run::Mode::Preview),
         Task::Adopt { workspace } => return run::execute(&workspace, run::Mode::Adopt),
         Task::Inspect { workspace } => workspace,

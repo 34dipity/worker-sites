@@ -11,7 +11,7 @@ fn read(path: &str) -> Result<Value> {
     ])?)?)
 }
 
-pub fn check() -> Result<()> {
+pub fn check(admitted: Option<u64>) -> Result<()> {
     let repo = var("GITHUB_REPOSITORY")?;
     let site = super::catalog()?
         .remove(&repo)
@@ -19,9 +19,10 @@ pub fn check() -> Result<()> {
     let name = site.environment.context("Missing environment")?;
     let path = format!("repos/{repo}/environments/{name}");
     let live = read(&path)?;
+    let id = live["id"].as_u64().context("Missing environment ID")?;
     ensure!(
         live["name"] == name
-            && live["id"].as_u64().is_some_and(|id| id > 0)
+            && id > 0
             && live["can_admins_bypass"] == site.can_admins_bypass
             && live["deployment_branch_policy"]["custom_branch_policies"] == true
             && live["deployment_branch_policy"]["protected_branches"] == false,
@@ -57,5 +58,24 @@ pub fn check() -> Result<()> {
                     && items[0]["type"] == "branch"),
         "Expected one deployment branch for main"
     );
+    if let Some(expected) = admitted {
+        ensure!(id == expected, "Deployment environment changed");
+        if site.approval {
+            let run = var("GITHUB_RUN_ID")?.parse::<u64>()?;
+            let history = read(&format!("repos/{repo}/actions/runs/{run}/approvals"))?;
+            ensure!(
+                history
+                    .as_array()
+                    .is_some_and(|items| items.iter().any(|item| item["state"] == "approved"
+                        && item["user"]["login"] == "34dipity"
+                        && item["environments"].as_array().is_some_and(|envs| envs
+                            .iter()
+                            .any(|e| e["id"] == id && e["name"] == name)))),
+                "Missing approval for this deployment"
+            );
+        }
+    } else {
+        println!("environment_id={id}");
+    }
     Ok(())
 }
