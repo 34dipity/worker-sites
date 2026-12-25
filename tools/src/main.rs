@@ -145,55 +145,6 @@ fn verify(workspace: &str, plan: &Value) -> Result<usize> {
             "module.publication.github_repository_environment_deployment_policy.main".to_owned(),
         ]
         .into()
-    } else if workspace == "worker-uptime-public-phonebook" {
-        let host = site("public-phonebook")?.hostname;
-        let team = plan["variables"]["team"]["value"]
-            .as_str()
-            .filter(|s| !s.trim().is_empty())
-            .context("Missing team")?;
-        let mut monitors = BTreeSet::new();
-        let mut ids = BTreeSet::new();
-        for (key, path, name) in [
-            ("top", "/", "top page"),
-            (
-                "search",
-                "/?q=%E6%9D%B1%E4%BA%AC%E9%83%BD%E5%BA%81",
-                "search",
-            ),
-            ("datasets", "/api/datasets", "app data index"),
-        ] {
-            let address = format!("betteruptime_monitor.page[\"{key}\"]");
-            let row = resources
-                .iter()
-                .find(|row| row["address"] == address)
-                .context("Missing monitor")?;
-            let change = &row["change"];
-            let after = &change["after"];
-            let id = after["id"].as_str().context("Missing monitor ID")?;
-            ensure!(
-                id.parse::<u64>().is_ok_and(|n| n > 0)
-                    && ids.insert(id)
-                    && change
-                        .get("importing")
-                        .is_none_or(|object| object["id"] == id)
-                    && after["url"] == format!("https://{host}{path}")
-                    && after["team_name"] == team
-                    && after["pronounceable_name"] == format!("Public Phonebook {name}")
-                    && after["monitor_type"] == "keyword"
-                    && after["email"] == true
-                    && after["check_frequency"] == 180
-                    && ["auth_username", "auth_password", "request_body"]
-                        .iter()
-                        .all(|&key| after[key].is_null() || after[key] == "")
-                    && (after["request_headers"].is_null()
-                        || after["request_headers"]
-                            .as_array()
-                            .is_some_and(Vec::is_empty)),
-                "Unexpected monitor for {key}"
-            );
-            monitors.insert(address);
-        }
-        monitors
     } else if workspace == "worker-account-alerts" {
         let policies: BTreeMap<String, Value> =
             serde_json::from_slice(&fs::read("account/policies.json")?)?;

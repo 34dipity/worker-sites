@@ -54,3 +54,28 @@ fn retired_uptime_provider_has_no_execution_path() {
         assert_eq!(out.stderr, b"Error: Unrecognized workspace\n");
     }
 }
+
+#[test]
+fn reject_saved_plans_for_the_retired_service() {
+    use std::{io::Write, process::Stdio};
+    let mut child = Command::new(env!("CARGO_BIN_EXE_worker-sites"))
+        .current_dir("..")
+        .env_clear()
+        .args(["inspect", "worker-uptime-public-phonebook"])
+        .stdin(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    child
+        .stdin
+        .take()
+        .unwrap()
+        .write_all(br#"{"resource_changes":[]}"#)
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8(out.stderr).unwrap().trim(),
+        "Error: Unrecognized workspace"
+    );
+}
