@@ -106,3 +106,45 @@ fn token_callers_must_bind_the_deployment_secret_by_name() {
         }
     }
 }
+
+#[test]
+fn attestation_signer_follows_the_registered_workflow() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("catalog");
+    fs::create_dir(&path).unwrap();
+    let mut site: Value =
+        serde_json::from_slice(&fs::read("../catalog/gymemo.json").unwrap()).unwrap();
+    site["publication"]["workflow"] = json!("deploy");
+    fs::write(path.join("gymemo.json"), site.to_string()).unwrap();
+    let signer = "34dipity/gymemo/.github/workflows/deploy.yml";
+    let result = std::process::Command::new(env!("CARGO_BIN_EXE_worker-sites"))
+        .current_dir(root.path())
+        .arg("destination")
+        .env("GITHUB_REPOSITORY", "34dipity/gymemo")
+        .env("GITHUB_WORKFLOW_REF", format!("{signer}@refs/heads/main"))
+        .env("GITHUB_REF", "refs/heads/main")
+        .env("GITHUB_EVENT_NAME", "workflow_dispatch")
+        .output()
+        .unwrap();
+    assert!(result.status.success());
+    assert!(
+        String::from_utf8(result.stdout)
+            .unwrap()
+            .lines()
+            .any(|line| line == format!("signer={signer}"))
+    );
+    let jobs = &yaml("workflows/publish-attested-site")["jobs"];
+    assert_eq!(
+        jobs["resolve"]["outputs"]["signer"],
+        "${{ steps.site.outputs.signer }}"
+    );
+    let step = jobs["publish"]["steps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|s| s["id"] == "provenance")
+        .unwrap();
+    assert_eq!(step["env"]["SIGNER"], "${{ needs.resolve.outputs.signer }}");
+    let command = step["run"].as_str().unwrap();
+    assert!(command.contains(r#"--signer-workflow "$SIGNER""#));
+}
