@@ -15,7 +15,7 @@ import { resolve } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
 
-async function setup(t) {
+async function setup(t, exists = true, zone) {
 	assert.ok(
 		existsSync("sites/main.tf"),
 		"The site root must plan the existing homepage",
@@ -43,7 +43,7 @@ async function setup(t) {
 		res.end(
 			JSON.stringify({
 				success: ok,
-				result: list ? [domain] : domain,
+				result: list ? (exists ? [domain] : []) : domain,
 				errors: [],
 				messages: [],
 			}),
@@ -70,6 +70,7 @@ async function setup(t) {
 				HOME: dir,
 				TF_WORKSPACE: "worker-site-homepage",
 				TF_VAR_account_id: account,
+				TF_VAR_initial_zone_id: zone,
 				CLOUDFLARE_API_TOKEN: "a".repeat(40),
 				TF_PLUGIN_CACHE_DIR: resolve("sites/.terraform/providers"),
 			},
@@ -90,4 +91,20 @@ test("homepage plan imports one domain without remote changes", async (t) => {
 	const { stdout } = await tf("plan", "-input=false", "-no-color");
 	assert.match(stdout, /1 to import, 0 to add, 0 to change, 0 to destroy/);
 	assert.deepEqual([...new Set(requests)], ["GET"]);
+});
+
+test("new site requires an unused hostname and an explicit zone", async (t) => {
+	const { tf, requests } = await setup(t, false);
+	const plan = ["plan", "-input=false", "-no-color"];
+	const zone = "c".repeat(32);
+	const existing = await setup(t, true, zone);
+	await assert.rejects(existing.tf(...plan), /unused hostname/);
+	const fresh = await setup(t, false, zone);
+	const { stdout } = await fresh.tf(...plan);
+	assert.match(stdout, /1 to add, 0 to change, 0 to destroy/);
+	assert.doesNotMatch(stdout, /will be imported/);
+	assert.match(stdout, /previews_enabled\s+= false/);
+	await assert.rejects(tf(...plan), /Require one active connection/);
+	for (const calls of [requests, existing.requests, fresh.requests])
+		assert.deepEqual([...new Set(calls)], ["GET"]);
 });

@@ -13,6 +13,11 @@ variable "account_id" {
   }
 }
 
+variable "initial_zone_id" {
+  type    = string
+  default = null
+}
+
 locals {
   sites = {
     for filename in fileset("${path.module}/../catalog", "*.json") :
@@ -27,13 +32,15 @@ data "cloudflare_workers_custom_domains" "live" {
 }
 
 module "domain" {
-  source      = "../modules/domain"
-  site        = local.site
-  account_id  = var.account_id
-  connections = data.cloudflare_workers_custom_domains.live.result
+  source          = "../modules/domain"
+  initial_zone_id = var.initial_zone_id
+  site            = local.site
+  account_id      = var.account_id
+  connections     = data.cloudflare_workers_custom_domains.live.result
 }
 
 import {
-  to = module.domain.cloudflare_workers_custom_domain.site
-  id = module.domain.import_id
+  for_each = var.initial_zone_id == null ? { live = module.domain.import_id } : {}
+  to       = module.domain.cloudflare_workers_custom_domain.site
+  id       = each.value
 }
