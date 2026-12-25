@@ -177,3 +177,13 @@ test("saved domain plans are bound to the selected site", async (t) => {
 		assert.notEqual(inspect(other).status, 0, other);
 	}
 });
+
+test("Cloudflare fixture rejects requests outside the declared APIs", async (t) => {
+	assert.ok(existsSync("tests/cloudflare-api.mts"));
+	const { serve } = await import("./cloudflare-api.mts");
+	const { port, requests } = await serve(t, true);
+	const response = await fetch(`http://127.0.0.1:${port}/unregistered`);
+	assert.equal(response.status, 404);
+	await response.text();
+	assert.deepEqual(requests, ["GET"]);
+});
