@@ -3,6 +3,12 @@
 [Import existing settings](import-existing-settings.md) to record a domain, a GitHub environment, or notification policies.
 [Publish static sites](publish-static-sites.md) from an app repository.
 
+## Check existing settings
+
+[Configure access](import-existing-settings.md#prepare-a-workspace) before running `mise x -- just check-live`.
+The [workspace check](import-existing-settings.md#check-registered-workspaces) compares every registered workspace with its live settings and stops at the first difference or error.
+It never applies a plan.
+
 ## Architecture decisions
 
 [Separate site infrastructure from publication](adr/separate-site-infrastructure-from-publication.md) defines which changes belong with the app.
