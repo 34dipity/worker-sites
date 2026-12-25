@@ -56,6 +56,6 @@ test("access workspaces select only sites with a deployment environment", (): vo
 	assert.match(excluded.stdout + excluded.stderr, /Invalid index/);
 });
 
-test("monitor the directory pages and app feed at three minute intervals", (): void => {
-	plans("sites/uptime", "pages", 2);
+test("retired service has no Terraform root", (): void => {
+	assert.equal(existsSync("sites/uptime/main.tf"), false);
 });
