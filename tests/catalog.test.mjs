@@ -16,3 +16,49 @@ test("homepage preserves the existing domain and deployment boundary", () => {
 	assert.equal(homepage.environment, "production");
 	assert.equal(homepage.approval, false);
 });
+
+test("existing sites retain distinct Workers and approvals", () => {
+	const contracts = [
+		[
+			"gymemo",
+			"gymemo-support",
+			"gymemo.yasunobu.dev",
+			"website-production",
+			true,
+		],
+		[
+			"assets-management",
+			"assets-management-support",
+			"assets-management.yasunobu.dev",
+			"website-production",
+			false,
+		],
+		[
+			"public-phonebook",
+			"dial-production",
+			"www.dial.page",
+			"production",
+			true,
+		],
+		["Hellooo", "hellooo", "www.hellooo.email", null, false],
+	];
+	for (const [
+		repository,
+		worker,
+		hostname,
+		environment,
+		approval,
+	] of contracts) {
+		const current = site(repository.toLowerCase());
+		assert.deepEqual(
+			[
+				current.repository,
+				current.worker,
+				current.hostname,
+				current.environment,
+				current.approval,
+			],
+			[repository, worker, hostname, environment, approval],
+		);
+	}
+});
