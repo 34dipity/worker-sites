@@ -22,3 +22,5 @@ override.tf.json
 /tools/target/
 node_modules/
 .wrangler/
+mise.local.toml
+.mise.local.toml
