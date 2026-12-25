@@ -5,7 +5,13 @@ terraform {
   }
 }
 
-variable "account_id" { type = string }
+variable "account_id" {
+  type = string
+  validation {
+    condition     = can(regex("^[0-9a-f]{32}$", var.account_id))
+    error_message = "Provide a Cloudflare account ID before querying domains."
+  }
+}
 
 locals {
   sites = {

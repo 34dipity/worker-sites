@@ -15,7 +15,7 @@ import { resolve } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
 
-test("homepage plan imports one domain without remote changes", async (t) => {
+async function setup(t) {
 	assert.ok(
 		existsSync("sites/main.tf"),
 		"The site root must plan the existing homepage",
@@ -55,7 +55,8 @@ test("homepage plan imports one domain without remote changes", async (t) => {
 		symlinkSync(resolve(name), resolve(dir, name));
 	const cwd = resolve(dir, "sites");
 	mkdirSync(cwd);
-	copyFileSync("sites/main.tf", resolve(cwd, "main.tf"));
+	for (const file of ["main.tf", ".terraform.lock.hcl"])
+		copyFileSync(`sites/${file}`, resolve(cwd, file));
 	writeFileSync(
 		resolve(cwd, "fixture.tf"),
 		`provider "cloudflare" { base_url = "http://127.0.0.1:${server.address().port}/" }`,
@@ -73,7 +74,19 @@ test("homepage plan imports one domain without remote changes", async (t) => {
 				TF_PLUGIN_CACHE_DIR: resolve("sites/.terraform/providers"),
 			},
 		});
-	await tf("init", "-input=false", "-no-color");
+	await tf("init", "-input=false", "-no-color", "-lockfile=readonly");
+	return { tf, requests };
+}
+test("rejects unresolved account references before calling Cloudflare", async (t) => {
+	const { tf, requests } = await setup(t);
+	await assert.rejects(
+		tf("plan", "-var=account_id=unresolved", "-no-color", "-input=false"),
+		/Provide a Cloudflare account ID/,
+	);
+	assert.deepEqual(requests, []);
+});
+test("homepage plan imports one domain without remote changes", async (t) => {
+	const { tf, requests } = await setup(t);
 	const { stdout } = await tf("plan", "-input=false", "-no-color");
 	assert.match(stdout, /1 to import, 0 to add, 0 to change, 0 to destroy/);
 	assert.deepEqual([...new Set(requests)], ["GET"]);
