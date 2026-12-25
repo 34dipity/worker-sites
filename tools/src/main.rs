@@ -1,3 +1,5 @@
+mod run;
+
 use anyhow::{Context, Result, bail, ensure};
 use clap::Parser;
 use serde::Deserialize;
@@ -11,6 +13,8 @@ use std::{
 enum Task {
     #[command(about = "Check site definitions for conflicting destinations")]
     Catalog,
+    #[command(about = "Plan existing settings without changing state")]
+    Plan { workspace: String },
     #[command(about = "Check a Terraform JSON plan from standard input")]
     Inspect { workspace: String },
 }
@@ -136,8 +140,10 @@ fn verify(workspace: &str, plan: &Value) -> Result<usize> {
     worker_sites::inspect(plan, &expected)
 }
 fn main() -> Result<()> {
-    let Task::Inspect { workspace } = Task::parse() else {
-        return catalog();
+    let workspace = match Task::parse() {
+        Task::Catalog => return catalog(),
+        Task::Plan { workspace } => return run::plan(&workspace),
+        Task::Inspect { workspace } => workspace,
     };
     let plan = serde_json::from_reader(io::stdin().lock())
         .map_err(|_| anyhow::anyhow!("Cannot decode plan"))?;
