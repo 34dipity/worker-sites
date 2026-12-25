@@ -18,6 +18,8 @@ mise x -- just check
 mise x -- just catalog
 ```
 
+After [configuring access](docs/import-existing-settings.md#prepare-a-workspace), run `mise x -- just check-live` to check every registered workspace.
+
 ## Documentation
 
 [Read the documentation](docs/README.md).
