@@ -31,3 +31,27 @@ test("domain requires one matching active Worker", () => {
 test("publication preserves review policy and restricts deployments to main", () => {
 	plans("modules/publication", "protection", 3);
 });
+
+test("access workspaces select only sites with a deployment environment", () => {
+	assert.ok(existsSync("access/main.tf"), "Missing publication root");
+	function lint(site) {
+		const result = spawnSync("tflint", ["--chdir=access", "--no-color"], {
+			encoding: "utf8",
+			env: { ...process.env, TF_WORKSPACE: `worker-access-${site}` },
+		});
+		assert.ifError(result.error);
+		return result;
+	}
+	for (const site of [
+		"homepage",
+		"gymemo",
+		"assets-management",
+		"public-phonebook",
+	]) {
+		const r = lint(site);
+		assert.equal(r.status, 0, r.stdout + r.stderr);
+	}
+	const excluded = lint("hellooo");
+	assert.notEqual(excluded.status, 0);
+	assert.match(excluded.stdout + excluded.stderr, /Invalid index/);
+});
