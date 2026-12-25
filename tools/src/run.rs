@@ -14,7 +14,7 @@ enum Provider {
     GitHub { repo: String, environment: String },
 }
 
-fn gh(args: &[&str]) -> Result<String> {
+pub(super) fn gh(args: &[&str]) -> Result<String> {
     let out = Command::new("gh")
         .args(args)
         .output()

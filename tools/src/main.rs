@@ -1,4 +1,5 @@
 mod candidate;
+mod protection;
 mod publication;
 mod run;
 
@@ -17,6 +18,8 @@ enum Task {
     Catalog,
     #[command(about = "Resolve publication settings from the calling workflow")]
     Destination,
+    #[command(about = "Check the live deployment rules for the calling site")]
+    CheckAccess,
     #[command(about = "Check the publication archive and extract regular files")]
     Unpack,
     #[command(about = "Check a static Worker configuration before publication")]
@@ -165,6 +168,7 @@ fn main() -> Result<()> {
         Task::StaticConfig { worker } => return candidate::config(&worker),
         Task::Unpack => return candidate::unpack(),
         Task::Destination => return publication::destination(),
+        Task::CheckAccess => return protection::check(),
         Task::Plan { workspace } => return run::execute(&workspace, run::Mode::Preview),
         Task::Adopt { workspace } => return run::execute(&workspace, run::Mode::Adopt),
         Task::Inspect { workspace } => workspace,
