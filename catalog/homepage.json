@@ -3,5 +3,11 @@
 	"worker": "yasunobu-homepage",
 	"hostname": "sakashita.yasunobu.dev",
 	"environment": "production",
-	"approval": false
+	"approval": false,
+	"publication": {
+		"auth": "token",
+		"workflow": "deploy",
+		"project": "yasunobu-dev",
+		"config": "prd"
+	}
 }

@@ -14,8 +14,8 @@ Preserve support site approvals.
 ## Decision
 
 Give each site its own [hosted Terraform workspace](https://developer.hashicorp.com/terraform/cloud-docs/workspaces/settings) with local execution.
-Use Terraform for domain connections, publication controls, and monitors.
-Keep shared account alerts in separate state.
+Use Terraform for domain connections and publication controls.
+Keep account notifications in separate state.
 Fetch credentials at execution time and keep state and plans out of Git.
 
 App repositories build and test their own content.
@@ -34,6 +34,6 @@ Keep one writer per setting during migration.
 
 ## Confirmation
 
-Require an import plan with no remote changes and an empty plan after the next approved deployment.
+Require an import plan with no remote changes and an empty plan after each approved deployment.
 Check the public content and the existing approval rules.
 Reconsider the split if another support site needs custom setup code.

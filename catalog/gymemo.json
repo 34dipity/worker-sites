@@ -1,0 +1,13 @@
+{
+	"repository": "gymemo",
+	"worker": "gymemo-support",
+	"hostname": "gymemo.yasunobu.dev",
+	"environment": "website-production",
+	"approval": true,
+	"publication": {
+		"auth": "attested-oidc",
+		"workflow": "website",
+		"project": "gymemo",
+		"config": "ci_website"
+	}
+}

@@ -1,0 +1,10 @@
+pre-commit:
+  commands:
+    secrets:
+      run: mise x -- gitleaks git --pre-commit --staged --redact --no-banner
+    format:
+      run: mise x -- just format-check
+pre-push:
+  commands:
+    check:
+      run: mise x -- just check
