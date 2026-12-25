@@ -58,3 +58,54 @@ pub fn unpack() -> Result<()> {
     fs::rename(out.path(), "release")?;
     Ok(())
 }
+
+pub fn config(worker: &str) -> Result<()> {
+    use serde::Deserialize;
+    use serde::de::IgnoredAny;
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Assets {
+        directory: String,
+        #[serde(rename = "html_handling")]
+        _html: Option<String>,
+        #[serde(rename = "not_found_handling")]
+        _missing: Option<String>,
+    }
+
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct Config {
+        name: String,
+        workers_dev: bool,
+        preview_urls: bool,
+        assets: Assets,
+        #[serde(rename = "compatibility_date")]
+        _date: String,
+        #[serde(rename = "$schema")]
+        _schema: Option<String>,
+        #[serde(rename = "send_metrics")]
+        _metrics: Option<bool>,
+        #[serde(rename = "logpush")]
+        _logpush: Option<bool>,
+        #[serde(rename = "observability")]
+        _observability: Option<IgnoredAny>,
+        #[serde(rename = "dependencies_instrumentation")]
+        _instrumentation: Option<IgnoredAny>,
+    }
+
+    let dir = Path::new("release");
+    let bytes = fs::read(dir.join("wrangler.jsonc"))?;
+    let cfg: Config = serde_json::from_slice(&bytes)?;
+    ensure!(
+        cfg.name == worker && !cfg.workers_dev && !cfg.preview_urls,
+        "Unexpected Worker or public endpoint"
+    );
+    let assets = cfg.assets.directory;
+    ensure!(
+        matches!(assets.as_str(), "./dist" | "./public")
+            && dir.join(assets).join("index.html").is_file(),
+        "Missing verified assets"
+    );
+    Ok(())
+}

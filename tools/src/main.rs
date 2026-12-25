@@ -19,6 +19,8 @@ enum Task {
     Destination,
     #[command(about = "Check the publication archive and extract regular files")]
     Unpack,
+    #[command(about = "Check a static Worker configuration before publication")]
+    StaticConfig { worker: String },
     #[command(about = "Plan existing settings without changing state")]
     Plan { workspace: String },
     #[command(about = "Record existing resources in state and verify the result")]
@@ -160,6 +162,7 @@ fn verify(workspace: &str, plan: &Value) -> Result<usize> {
 fn main() -> Result<()> {
     let workspace = match Task::parse() {
         Task::Catalog => return catalog().map(drop),
+        Task::StaticConfig { worker } => return candidate::config(&worker),
         Task::Unpack => return candidate::unpack(),
         Task::Destination => return publication::destination(),
         Task::Plan { workspace } => return run::execute(&workspace, run::Mode::Preview),

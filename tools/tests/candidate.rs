@@ -47,3 +47,39 @@ fn publish_only_verified_regular_files() {
         assert_eq!(run(&bad, &bad), Some(1));
     }
 }
+
+#[test]
+fn static_publication_checks_the_worker_and_excludes_routes() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir_all(dir.path().join("release/dist")).unwrap();
+    fs::write(dir.path().join("release/dist/index.html"), b"static").unwrap();
+    let run = |config: &serde_json::Value| {
+        fs::write(
+            dir.path().join("release/wrangler.jsonc"),
+            config.to_string(),
+        )
+        .unwrap();
+        Command::new(env!("CARGO_BIN_EXE_worker-sites"))
+            .current_dir(dir.path())
+            .args(["static-config", "example"])
+            .output()
+            .unwrap()
+            .status
+            .code()
+    };
+    let config = serde_json::json!({"name":"example","compatibility_date":"2026-11-08","assets":{"directory":"./dist"},"preview_urls":false,"workers_dev":false});
+    assert_eq!(run(&config), Some(0));
+    for (key, value) in [
+        ("name", serde_json::json!("other")),
+        ("route", serde_json::json!("example.com")),
+        ("routes", serde_json::json!([])),
+        ("build", serde_json::json!({})),
+        ("main", serde_json::json!("entry.js")),
+        ("workers_dev", serde_json::json!(true)),
+        ("assets", serde_json::json!({"directory":".."})),
+    ] {
+        let mut rejected = config.clone();
+        rejected[key] = value;
+        assert_eq!(run(&rejected), Some(1), "{key}");
+    }
+}
