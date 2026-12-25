@@ -1,0 +1,9 @@
+{
+	"linter": {
+		"rules": {
+			"nursery": { "useExplicitType": "error" },
+			"suspicious": { "noExplicitAny": "error" },
+			"style": { "noNonNullAssertion": "error" }
+		}
+	}
+}
