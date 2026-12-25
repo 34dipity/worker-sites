@@ -1,0 +1,29 @@
+{
+	"Worker issues": {
+		"type": "workers_observability_real_time_issue",
+		"description": "Workers Observability found an issue in a Worker of this account.",
+		"enabled": false
+	},
+	"HTTP DDoS attacks": {
+		"type": "dos_attack_l7",
+		"description": "Cloudflare mitigated an HTTP DDoS attack on a zone of this account.",
+		"enabled": true
+	},
+	"Universal SSL": {
+		"type": "universal_ssl_event_type",
+		"description": "A Universal SSL certificate of this account changed state.",
+		"enabled": true
+	},
+	"D1 rows read": {
+		"type": "billing_usage_alert",
+		"description": "D1 read half of the rows that Workers Paid includes this month.",
+		"filters": { "product": ["d1_rows_read"], "limit": ["12500000000"] },
+		"enabled": true
+	},
+	"D1 rows written": {
+		"type": "billing_usage_alert",
+		"description": "D1 wrote half of the rows that Workers Paid includes this month.",
+		"filters": { "product": ["d1_rows_written"], "limit": ["25000000"] },
+		"enabled": true
+	}
+}
