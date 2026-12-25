@@ -82,3 +82,27 @@ fn credentials_follow_verification_in_the_registered_environment() {
         common = Some(steps);
     }
 }
+
+#[test]
+fn token_callers_must_bind_the_deployment_secret_by_name() {
+    let token = yaml("workflows/publish-static-site");
+    let oidc = yaml("workflows/publish-attested-site");
+    let secrets = &token["on"]["workflow_call"]["secrets"];
+    assert_eq!(secrets["DOPPLER_TOKEN"]["required"], true);
+    assert_eq!(secrets.as_object().unwrap().len(), 1);
+    assert!(oidc["on"]["workflow_call"]["secrets"].is_null());
+    for flow in [token, oidc] {
+        let steps = flow["jobs"]["publish"]["steps"].as_array().unwrap();
+        let source = steps.iter().find(|s| s["id"] == "credentials").unwrap();
+        let inputs = &source["with"];
+        if inputs["auth-method"] == "token" {
+            assert_eq!(inputs["doppler-token"], "${{ secrets.DOPPLER_TOKEN }}");
+        } else {
+            assert!(inputs["doppler-token"].is_null());
+            assert_eq!(
+                inputs["doppler-identity-id"],
+                "${{ vars.DOPPLER_IDENTITY_ID }}"
+            );
+        }
+    }
+}
