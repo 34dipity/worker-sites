@@ -27,3 +27,7 @@ test("domain requires one matching active Worker", () => {
 	const report = plans("modules/domain", "existing", 4);
 	assert.match(report, /preserve_connection/);
 });
+
+test("publication preserves review policy and restricts deployments to main", () => {
+	plans("modules/publication", "protection", 3);
+});
