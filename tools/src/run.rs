@@ -9,20 +9,50 @@ use std::{
 
 static STOP: AtomicBool = AtomicBool::new(false);
 
+enum Provider {
+    Doppler(&'static str, &'static str),
+    GitHub { repo: String, environment: String },
+}
+
+fn gh(args: &[&str]) -> Result<String> {
+    let out = Command::new("gh")
+        .args(args)
+        .output()
+        .context("GitHub CLI")?;
+    ensure!(
+        out.status.success(),
+        "GitHub CLI exited with {}",
+        out.status
+    );
+    let value = std::str::from_utf8(&out.stdout)?.trim();
+    ensure!(!value.is_empty(), "Missing GitHub response");
+    Ok(value.to_owned())
+}
+
 pub fn plan(workspace: &str) -> Result<()> {
     super::catalog()?;
-    let (root, config, keys) = if workspace == "worker-account-alerts" {
+    let (root, provider) = if workspace == "worker-account-alerts" {
         (
             "account",
-            "prd_notifications",
-            "CLOUDFLARE_API_TOKEN,TF_VAR_account_id,TF_VAR_email",
+            Provider::Doppler(
+                "prd_notifications",
+                "CLOUDFLARE_API_TOKEN,TF_VAR_account_id,TF_VAR_email",
+            ),
         )
     } else if let Some(name) = workspace.strip_prefix("worker-site-") {
         super::site(name)?;
         (
             "sites",
-            "prd_domains",
-            "CLOUDFLARE_API_TOKEN,TF_VAR_account_id",
+            Provider::Doppler("prd_domains", "CLOUDFLARE_API_TOKEN,TF_VAR_account_id"),
+        )
+    } else if let Some(name) = workspace.strip_prefix("worker-access-") {
+        let site = super::site(name)?;
+        (
+            "access",
+            Provider::GitHub {
+                repo: site.repository,
+                environment: site.environment.context("No deployment environment")?,
+            },
         )
     } else {
         bail!("Unrecognized workspace")
@@ -35,10 +65,12 @@ pub fn plan(workspace: &str) -> Result<()> {
         .tempdir()?;
     let path = dir.path().join("candidate.tfplan");
     let run = |op: &str, args: &[&str]| -> Result<Vec<u8>> {
-        let mut cmd = if op == "plan" {
-            let mut provider = Command::new("doppler");
-            provider
-                .args(["run", "--no-fallback", "--project", "worker-sites"])
+        let mut cmd = Command::new("terraform");
+        if op == "plan"
+            && let Provider::Doppler(config, keys) = &provider
+        {
+            cmd = Command::new("doppler");
+            cmd.args(["run", "--no-fallback", "--project", "worker-sites"])
                 .args([
                     "--config",
                     config,
@@ -47,10 +79,7 @@ pub fn plan(workspace: &str) -> Result<()> {
                     "--",
                     "terraform",
                 ]);
-            provider
-        } else {
-            Command::new("terraform")
-        };
+        }
         cmd.env_clear()
             .env("PATH", env::var_os("PATH").context("Missing PATH")?)
             .env("HOME", env::var_os("HOME").context("Missing HOME")?)
@@ -59,6 +88,18 @@ pub fn plan(workspace: &str) -> Result<()> {
             .env("TF_CLOUD_PROJECT", "Worker sites")
             .env("TF_WORKSPACE", workspace)
             .env("TF_IN_AUTOMATION", "1");
+        if op == "plan"
+            && let Provider::GitHub { repo, environment } = &provider
+        {
+            let path = format!(
+                "repos/34dipity/{repo}/environments/{environment}/deployment-branch-policies"
+            );
+            let id=gh(&["api","--hostname","github.com",&path,"--jq",r#"select(.total_count == 1) | .branch_policies[] | select(.name == "main" and .type == "branch") | .id"#])?.parse::<u64>()?;
+            cmd.env("TF_VAR_policy_id", id.to_string()).env(
+                "GITHUB_TOKEN",
+                gh(&["auth", "token", "--hostname", "github.com"])?,
+            );
+        }
         ensure!(!STOP.load(Ordering::SeqCst), "Interrupted");
         let out = cmd
             .current_dir(root)
