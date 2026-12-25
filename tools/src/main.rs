@@ -1,3 +1,4 @@
+mod candidate;
 mod publication;
 mod run;
 
@@ -16,6 +17,8 @@ enum Task {
     Catalog,
     #[command(about = "Resolve publication settings from the calling workflow")]
     Destination,
+    #[command(about = "Check the publication archive and extract regular files")]
+    Unpack,
     #[command(about = "Plan existing settings without changing state")]
     Plan { workspace: String },
     #[command(about = "Record existing resources in state and verify the result")]
@@ -157,6 +160,7 @@ fn verify(workspace: &str, plan: &Value) -> Result<usize> {
 fn main() -> Result<()> {
     let workspace = match Task::parse() {
         Task::Catalog => return catalog().map(drop),
+        Task::Unpack => return candidate::unpack(),
         Task::Destination => return publication::destination(),
         Task::Plan { workspace } => return run::execute(&workspace, run::Mode::Preview),
         Task::Adopt { workspace } => return run::execute(&workspace, run::Mode::Adopt),
