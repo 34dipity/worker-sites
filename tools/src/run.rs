@@ -10,6 +10,7 @@ use std::{
 static STOP: AtomicBool = AtomicBool::new(false);
 
 enum Provider {
+    Uptime,
     Doppler(&'static str, &'static str),
     GitHub { repo: String, environment: String },
 }
@@ -44,6 +45,8 @@ pub fn execute(workspace: &str, mode: Mode) -> Result<()> {
                 "CLOUDFLARE_API_TOKEN,TF_VAR_account_id,TF_VAR_email",
             ),
         )
+    } else if workspace == "worker-uptime-public-phonebook" {
+        ("sites/uptime", Provider::Uptime)
     } else if let Some(name) = workspace.strip_prefix("worker-site-") {
         super::site(name)?;
         (
@@ -84,6 +87,28 @@ pub fn execute(workspace: &str, mode: Mode) -> Result<()> {
                     "--",
                     "terraform",
                 ]);
+        }
+        if matches!(op, "plan" | "apply") && matches!(provider, Provider::Uptime) {
+            cmd = Command::new("doppler");
+            cmd.args([
+                "run",
+                "--no-fallback",
+                "--project",
+                "public-phonebook",
+                "--config",
+                "ci_operations_preview",
+                "--only-secrets",
+                "BETTER_STACK_API_TOKEN,BETTER_STACK_TEAM",
+                "--",
+                "sh",
+                "-euc",
+                r#"case "$BETTER_STACK_API_TOKEN $BETTER_STACK_TEAM" in *\$\{*) exit 1 ;; esac
+export BETTERUPTIME_API_TOKEN="${BETTER_STACK_API_TOKEN:?}"
+export TF_VAR_team="${BETTER_STACK_TEAM:?}"
+unset BETTER_STACK_API_TOKEN BETTER_STACK_TEAM
+exec terraform "$@""#,
+                "terraform",
+            ]);
         }
         cmd.env_clear()
             .env("PATH", env::var_os("PATH").context("Missing PATH")?)

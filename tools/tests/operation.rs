@@ -40,3 +40,23 @@ fn access_rejects_sites_without_github_environments() {
     );
     assert!(run("worker-access-homepage").contains("TF_CLOUD_ORGANIZATION"));
 }
+
+#[test]
+fn uptime_plans_use_the_public_phonebook_workspace() {
+    let run = |workspace: &str| {
+        let out = Command::new(env!("CARGO_BIN_EXE_worker-sites"))
+            .current_dir("..")
+            .env_clear()
+            .args(["plan", workspace])
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(1));
+        String::from_utf8(out.stderr).unwrap()
+    };
+    assert!(run("worker-uptime-public-phonebook").contains("TF_CLOUD_ORGANIZATION"));
+    assert!(run("worker-uptime-homepage").contains("Unrecognized workspace"));
+    assert_eq!(
+        fs::read_to_string("../sites/uptime/cloud.tf").unwrap(),
+        fs::read_to_string("../account/cloud.tf").unwrap()
+    );
+}
