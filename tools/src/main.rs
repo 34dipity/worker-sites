@@ -2,28 +2,92 @@ use anyhow::{Context, Result, bail, ensure};
 use clap::Parser;
 use serde::Deserialize;
 use serde_json::Value;
-use std::{collections::BTreeMap, fs, io};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    fs, io,
+};
 #[derive(Parser)]
 #[command(about = "Check existing Worker site infrastructure")]
 enum Task {
+    #[command(about = "Check site definitions for conflicting destinations")]
+    Catalog,
     #[command(about = "Check a Terraform JSON plan from standard input")]
     Inspect { workspace: String },
 }
+
 #[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct Site {
     repository: String,
     environment: Option<String>,
     hostname: String,
     worker: String,
+    approval: bool,
+    #[serde(default)]
+    can_admins_bypass: bool,
 }
+fn label(s: &str) -> bool {
+    (1..=63).contains(&s.len())
+        && !s.starts_with('-')
+        && !s.ends_with('-')
+        && s.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+fn catalog() -> Result<()> {
+    let mut workers = BTreeSet::new();
+    let mut hosts = BTreeSet::new();
+    let mut environments = BTreeSet::new();
+    for entry in fs::read_dir("catalog")? {
+        let entry = entry?;
+        let path = entry.path();
+        if path.extension() != Some("json".as_ref()) {
+            continue;
+        }
+        ensure!(entry.file_type()?.is_file(), "Expected a regular site file");
+        let name = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .context("Invalid site filename")?;
+        let s = site(name)?;
+        let repo = &s.repository;
+        ensure!(
+            !repo.is_empty()
+                && !matches!(repo.as_str(), "." | "..")
+                && repo
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b)),
+            "Invalid repository for {name}"
+        );
+        ensure!(
+            label(&s.worker) && workers.insert(s.worker),
+            "Invalid or duplicate Worker for {name}"
+        );
+        let host = s.hostname;
+        ensure!(
+            host.len() <= 253
+                && host.contains('.')
+                && host.split('.').all(label)
+                && hosts.insert(host),
+            "Invalid or duplicate hostname for {name}"
+        );
+        if let Some(env) = s.environment {
+            ensure!(
+                label(&env) && environments.insert((repo.to_ascii_lowercase(), env)),
+                "Invalid or repeated deployment environment for {name}"
+            );
+        } else {
+            ensure!(
+                !s.approval && !s.can_admins_bypass,
+                "Unexpected approval settings for {name}"
+            );
+        }
+    }
+    ensure!(!workers.is_empty(), "Empty site catalog");
+    Ok(())
+}
+
 fn site(name: &str) -> Result<Site> {
-    ensure!(
-        !name.is_empty()
-            && name
-                .bytes()
-                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == b'-'),
-        "Invalid site name"
-    );
+    ensure!(label(name), "Invalid site name");
     Ok(serde_json::from_slice(
         &fs::read(format!("catalog/{name}.json")).context("Unregistered site")?,
     )?)
@@ -72,7 +136,9 @@ fn verify(workspace: &str, plan: &Value) -> Result<usize> {
     worker_sites::inspect(plan, &expected)
 }
 fn main() -> Result<()> {
-    let Task::Inspect { workspace } = Task::parse();
+    let Task::Inspect { workspace } = Task::parse() else {
+        return catalog();
+    };
     let plan = serde_json::from_reader(io::stdin().lock())
         .map_err(|_| anyhow::anyhow!("Cannot decode plan"))?;
     let count = verify(&workspace, &plan)?;
