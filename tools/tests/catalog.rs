@@ -33,3 +33,36 @@ fn third_site_cannot_compete_with_registered_endpoints() {
         assert!(!run().status.success(), "{key}");
     }
 }
+
+#[test]
+fn destination_requires_a_registered_workflow_on_main() {
+    let dir = tempfile::tempdir().unwrap();
+    fs::create_dir(dir.path().join("catalog")).unwrap();
+    let def = json!({"repository":"trail","hostname":"trail.example.com","worker":"trail-support","approval":false,"environment":"website-production","publication":{"auth":"token","workflow":"website","project":"trail","config":"ci_website"}});
+    fs::write(dir.path().join("catalog/trail.json"), def.to_string()).unwrap();
+    let run = |repo: &str, workflow: &str, event: &str| {
+        Command::new(env!("CARGO_BIN_EXE_worker-sites"))
+            .current_dir(dir.path())
+            .arg("destination")
+            .env("GITHUB_REPOSITORY", repo)
+            .env("GITHUB_REF", "refs/heads/main")
+            .env(
+                "GITHUB_WORKFLOW_REF",
+                format!("{repo}/.github/workflows/{workflow}.yml@refs/heads/main"),
+            )
+            .env("GITHUB_EVENT_NAME", event)
+            .output()
+            .unwrap()
+    };
+    let good = run("34dipity/trail", "website", "push");
+    assert_eq!(good.status.code(), Some(0));
+    let output = String::from_utf8(good.stdout).unwrap();
+    assert!(output.contains("auth=token\n") && output.contains("worker=trail-support\n"));
+    assert!(!run("else/trail", "website", "push").status.success());
+    assert!(!run("34dipity/trail", "tests", "push").status.success());
+    assert!(
+        !run("34dipity/trail", "website", "pull_request")
+            .status
+            .success()
+    );
+}

@@ -1,3 +1,4 @@
+mod publication;
 mod run;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -13,6 +14,8 @@ use std::{
 enum Task {
     #[command(about = "Check site definitions for conflicting destinations")]
     Catalog,
+    #[command(about = "Resolve publication settings from the calling workflow")]
+    Destination,
     #[command(about = "Plan existing settings without changing state")]
     Plan { workspace: String },
     #[command(about = "Record existing resources in state and verify the result")]
@@ -29,6 +32,7 @@ struct Site {
     hostname: String,
     worker: String,
     approval: bool,
+    publication: Option<publication::Settings>,
     #[serde(default)]
     can_admins_bypass: bool,
 }
@@ -39,7 +43,8 @@ fn label(s: &str) -> bool {
         && s.bytes()
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
 }
-fn catalog() -> Result<()> {
+fn catalog() -> Result<BTreeMap<String, Site>> {
+    let mut publishers = BTreeMap::new();
     let mut workers = BTreeSet::new();
     let mut hosts = BTreeSet::new();
     let mut environments = BTreeSet::new();
@@ -65,10 +70,10 @@ fn catalog() -> Result<()> {
             "Invalid repository for {name}"
         );
         ensure!(
-            label(&s.worker) && workers.insert(s.worker),
+            label(&s.worker) && workers.insert(s.worker.clone()),
             "Invalid or duplicate Worker for {name}"
         );
-        let host = s.hostname;
+        let host = s.hostname.clone();
         ensure!(
             host.len() <= 253
                 && host.contains('.')
@@ -76,7 +81,7 @@ fn catalog() -> Result<()> {
                 && hosts.insert(host),
             "Invalid or duplicate hostname for {name}"
         );
-        if let Some(env) = s.environment {
+        if let Some(env) = s.environment.clone() {
             ensure!(
                 label(&env) && environments.insert((repo.to_ascii_lowercase(), env)),
                 "Invalid or repeated deployment environment for {name}"
@@ -87,9 +92,17 @@ fn catalog() -> Result<()> {
                 "Unexpected approval settings for {name}"
             );
         }
+        if let Some(settings) = &s.publication {
+            settings.validate()?;
+            ensure!(
+                s.environment.is_some()
+                    && publishers.insert(format!("34dipity/{repo}"), s).is_none(),
+                "Invalid or duplicate publisher"
+            );
+        }
     }
     ensure!(!workers.is_empty(), "Empty site catalog");
-    Ok(())
+    Ok(publishers)
 }
 
 fn site(name: &str) -> Result<Site> {
@@ -143,7 +156,8 @@ fn verify(workspace: &str, plan: &Value) -> Result<usize> {
 }
 fn main() -> Result<()> {
     let workspace = match Task::parse() {
-        Task::Catalog => return catalog(),
+        Task::Catalog => return catalog().map(drop),
+        Task::Destination => return publication::destination(),
         Task::Plan { workspace } => return run::execute(&workspace, run::Mode::Preview),
         Task::Adopt { workspace } => return run::execute(&workspace, run::Mode::Adopt),
         Task::Inspect { workspace } => workspace,
