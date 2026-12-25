@@ -15,6 +15,8 @@ enum Task {
     Catalog,
     #[command(about = "Plan existing settings without changing state")]
     Plan { workspace: String },
+    #[command(about = "Record existing resources in state and verify the result")]
+    Adopt { workspace: String },
     #[command(about = "Check a Terraform JSON plan from standard input")]
     Inspect { workspace: String },
 }
@@ -142,7 +144,8 @@ fn verify(workspace: &str, plan: &Value) -> Result<usize> {
 fn main() -> Result<()> {
     let workspace = match Task::parse() {
         Task::Catalog => return catalog(),
-        Task::Plan { workspace } => return run::plan(&workspace),
+        Task::Plan { workspace } => return run::execute(&workspace, run::Mode::Preview),
+        Task::Adopt { workspace } => return run::execute(&workspace, run::Mode::Adopt),
         Task::Inspect { workspace } => workspace,
     };
     let plan = serde_json::from_reader(io::stdin().lock())

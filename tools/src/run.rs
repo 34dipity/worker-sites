@@ -29,7 +29,12 @@ fn gh(args: &[&str]) -> Result<String> {
     Ok(value.to_owned())
 }
 
-pub fn plan(workspace: &str) -> Result<()> {
+pub enum Mode {
+    Preview,
+    Adopt,
+}
+
+pub fn execute(workspace: &str, mode: Mode) -> Result<()> {
     super::catalog()?;
     let (root, provider) = if workspace == "worker-account-alerts" {
         (
@@ -66,7 +71,7 @@ pub fn plan(workspace: &str) -> Result<()> {
     let path = dir.path().join("candidate.tfplan");
     let run = |op: &str, args: &[&str]| -> Result<Vec<u8>> {
         let mut cmd = Command::new("terraform");
-        if op == "plan"
+        if matches!(op, "plan" | "apply")
             && let Provider::Doppler(config, keys) = &provider
         {
             cmd = Command::new("doppler");
@@ -88,7 +93,7 @@ pub fn plan(workspace: &str) -> Result<()> {
             .env("TF_CLOUD_PROJECT", "Worker sites")
             .env("TF_WORKSPACE", workspace)
             .env("TF_IN_AUTOMATION", "1");
-        if op == "plan"
+        if matches!(op, "plan" | "apply")
             && let Provider::GitHub { repo, environment } = &provider
         {
             let path = format!(
@@ -116,10 +121,83 @@ pub fn plan(workspace: &str) -> Result<()> {
     };
     let file = path.to_str().context("Invalid temporary path")?;
     run("init", &["-input=false", "-lockfile=readonly"])?;
-    run("plan", &["-input=false", "-lock-timeout=30s", "-out", file])?;
-    let data = run("show", &["-json", file])?;
-    let count = super::verify(workspace, &serde_json::from_slice(&data)?)?;
+    let review = || -> Result<(Vec<u8>, usize)> {
+        run("plan", &["-input=false", "-lock-timeout=30s", "-out", file])?;
+        let bytes = std::fs::read(&path)?;
+        let data = run("show", &["-json", file])?;
+        let count = super::verify(workspace, &serde_json::from_slice(&data)?)?;
+        Ok((bytes, count))
+    };
+    let (bytes, count) = review()?;
     println!("{workspace} {count} to import, no remote changes");
+    if let Mode::Adopt = mode
+        && count > 0
+    {
+        import(
+            &path,
+            &bytes,
+            || run("apply", &["-input=false", "-lock-timeout=30s", file]).map(drop),
+            || review().map(|(_, n)| n),
+        )?;
+        println!("{workspace} imported {count}, follow-up plan empty");
+    }
     dir.close()?;
     Ok(())
+}
+
+fn import(
+    path: &std::path::Path,
+    bytes: &[u8],
+    apply: impl FnOnce() -> Result<()>,
+    check: impl FnOnce() -> Result<usize>,
+) -> Result<()> {
+    ensure!(
+        std::fs::read(path)? == bytes,
+        "The plan changed after inspection"
+    );
+    apply().context("Check state before retrying the import")?;
+    ensure!(
+        check().context("Verify the imported state")? == 0,
+        "Imports remain after applying the plan"
+    );
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::import;
+    use std::fs;
+    #[test]
+    fn apply_requires_the_checked_bytes_and_an_empty_followup() {
+        let dir = tempfile::tempdir().unwrap();
+        let plan = dir.path().join("plan");
+        fs::write(&plan, b"reviewed").unwrap();
+        for (bytes, after, applies, success) in [
+            (b"tampered".as_slice(), 0, 0, false),
+            (b"reviewed", 1, 1, false),
+            (b"reviewed", 0, 1, true),
+        ] {
+            let mut count = 0;
+            let result = import(
+                &plan,
+                bytes,
+                || {
+                    count += 1;
+                    Ok(())
+                },
+                || Ok(after),
+            );
+            assert_eq!(result.is_ok(), success);
+            assert_eq!(count, applies);
+        }
+        assert!(
+            import(
+                &plan,
+                b"reviewed",
+                || anyhow::bail!("interrupted"),
+                || panic!()
+            )
+            .is_err()
+        );
+    }
 }
