@@ -14,6 +14,7 @@ fn read(path: &str) -> Result<Value> {
 pub fn check(admitted: Option<u64>) -> Result<()> {
     let repo = var("GITHUB_REPOSITORY")?;
     let site = super::catalog()?
+        .publishers
         .remove(&repo)
         .context("Unknown publisher")?;
     let name = site.environment.context("Missing environment")?;

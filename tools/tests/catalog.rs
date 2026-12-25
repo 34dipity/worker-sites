@@ -115,3 +115,28 @@ fn only_static_sites_keep_their_publication_credentials() {
         assert!(!destination(repo, "workflow_dispatch").status.success());
     }
 }
+
+#[test]
+fn catalog_lists_each_domain_configured_environment_and_shared_account_once() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("catalog");
+    fs::create_dir(&path).unwrap();
+    for (name, env) in [("zebra", None), ("alpine", Some("production"))] {
+        let site = json!({
+            "repository":name, "environment":env, "worker":name,
+            "hostname":format!("{name}.example.com"), "approval":false
+        });
+        fs::write(path.join(format!("{name}.json")), site.to_string()).unwrap();
+    }
+    let out = Command::new(env!("CARGO_BIN_EXE_worker-sites"))
+        .arg("catalog")
+        .current_dir(dir.path())
+        .env_clear()
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert_eq!(
+        String::from_utf8(out.stdout).unwrap(),
+        "worker-access-alpine\nworker-account-alerts\nworker-site-alpine\nworker-site-zebra\n"
+    );
+}
