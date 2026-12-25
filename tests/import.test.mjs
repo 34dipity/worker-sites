@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import {
 	copyFileSync,
 	existsSync,
@@ -140,4 +140,40 @@ test("notification plans import five named policies without other changes", asyn
 	policies[0].name = policies[1].name;
 	await assert.rejects(tf(...plan), /Require exactly one/);
 	assert.deepEqual([...new Set(requests)], ["GET"]);
+});
+
+test("saved domain plans are bound to the selected site", async (t) => {
+	assert.ok(existsSync("tools/src/main.rs"), "Missing saved plan inspection");
+	const { tf } = await setup(t);
+	await tf("plan", "-out=candidate.tfplan", "-input=false", "-no-color");
+	const { stdout: input } = await tf("show", "-json", "candidate.tfplan");
+	function inspect(workspace) {
+		return spawnSync(
+			"cargo",
+			[
+				"run",
+				"--quiet",
+				"--locked",
+				"--manifest-path",
+				"tools/Cargo.toml",
+				"--",
+				"inspect",
+				workspace,
+			],
+			{ input, encoding: "utf8" },
+		);
+	}
+	const result = inspect("worker-site-homepage");
+	assert.equal(result.status, 0, result.stderr);
+	assert.match(result.stdout, /1 to import/);
+	assert.doesNotMatch(result.stdout, /a{32}/);
+	for (const other of [
+		"worker-site-gymemo",
+		"worker-access-homepage",
+		"worker-account-alerts",
+		"default",
+		"worker-site-../homepage",
+	]) {
+		assert.notEqual(inspect(other).status, 0, other);
+	}
 });
