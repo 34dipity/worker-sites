@@ -1,0 +1,7 @@
+{
+	"repository": "yasunobu.dev",
+	"worker": "yasunobu-homepage",
+	"hostname": "sakashita.yasunobu.dev",
+	"environment": "production",
+	"approval": false
+}
