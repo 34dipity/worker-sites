@@ -24,6 +24,31 @@ Both methods read `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` from the si
 Scope publication credentials to the intended Worker.
 Review the provider's identity claims before enabling [OpenID Connect](https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-with-reusable-workflows).
 
+## Check the caller's permitted actions
+
+Before switching publishers or updating a pinned revision, check the [GitHub Actions policy](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/enabling-features-for-your-repository/managing-github-actions-settings-for-a-repository#allowing-select-actions-and-reusable-workflows-to-run) in the app repository.
+An empty Terraform plan for the deployment environment doesn't check action permissions.
+Run the commands in the app checkout.
+Confirm the first command names the intended repository before reading its policy.
+
+```sh
+gh repo view --json nameWithOwner
+gh api 'repos/{owner}/{repo}/actions/permissions'
+```
+
+If `allowed_actions` is `selected`, [read the permitted actions](https://docs.github.com/en/rest/actions/permissions#get-allowed-actions-and-reusable-workflows-for-a-repository).
+
+```sh
+gh api 'repos/{owner}/{repo}/actions/permissions/selected-actions'
+```
+
+Check `github_owned_allowed`, `verified_allowed`, and `patterns_allowed` when the repository restricts actions.
+Compare the policy with every `uses` entry in the caller and the shared workflow at the pinned commit.
+The caller needs `actions/upload-artifact` and the publisher needs `actions/download-artifact`.
+Stop if Actions is off, you can't verify the policy, or the policy blocks a dependency.
+For a missing action, request approval for the reviewed full commit SHA and check the policy again.
+Preserve existing restrictions and avoid granting access to every action.
+
 ## Prepare the artifact
 
 Use a strict JSON document for `wrangler.jsonc`.
