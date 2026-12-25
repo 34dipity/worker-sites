@@ -42,73 +42,15 @@ fn access_rejects_sites_without_github_environments() {
 }
 
 #[test]
-fn uptime_plans_use_the_public_phonebook_workspace() {
-    let run = |workspace: &str| {
+fn retired_uptime_provider_has_no_execution_path() {
+    for mode in ["plan", "adopt"] {
         let out = Command::new(env!("CARGO_BIN_EXE_worker-sites"))
             .current_dir("..")
             .env_clear()
-            .args(["plan", workspace])
+            .args([mode, "worker-uptime-public-phonebook"])
             .output()
             .unwrap();
         assert_eq!(out.status.code(), Some(1));
-        String::from_utf8(out.stderr).unwrap()
-    };
-    assert!(run("worker-uptime-public-phonebook").contains("TF_CLOUD_ORGANIZATION"));
-    assert!(run("worker-uptime-homepage").contains("Unrecognized workspace"));
-    assert_eq!(
-        fs::read_to_string("../sites/uptime/cloud.tf").unwrap(),
-        fs::read_to_string("../account/cloud.tf").unwrap()
-    );
-}
-
-#[test]
-fn require_three_public_monitors_in_the_selected_team() {
-    use serde_json::{Value, json};
-    use std::{io::Write, process::Stdio};
-    let accepts = |plan: &Value| {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_worker-sites"))
-            .current_dir("..")
-            .env_clear()
-            .args(["inspect", "worker-uptime-public-phonebook"])
-            .stdin(Stdio::piped())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap();
-        child
-            .stdin
-            .take()
-            .unwrap()
-            .write_all(plan.to_string().as_bytes())
-            .unwrap();
-        child.wait().unwrap().success()
-    };
-    let pages = [
-        ("top", "/", "top page"),
-        (
-            "search",
-            "/?q=%E6%9D%B1%E4%BA%AC%E9%83%BD%E5%BA%81",
-            "search",
-        ),
-        ("datasets", "/api/datasets", "app data index"),
-    ];
-    let rows:Vec<_>=pages.iter().enumerate().map(|(n,(key,path,title))|json!({
-        "address":format!("betteruptime_monitor.page[\"{key}\"]"), "mode":"managed",
-        "change":{"actions":["no-op"], "importing":{"id":(n+1).to_string()},
-        "after":{"id":(n+1).to_string(), "url":format!("https://www.dial.page{path}"), "pronounceable_name":format!("Public Phonebook {title}"), "monitor_type":"keyword", "team_name":"Example","email":true,"check_frequency":180}}
-    })).collect();
-    let plan = json!({"format_version":"1.2","complete":true,"errored":false,"applyable":true,"variables":{"team":{"value":"Example"}},"resource_changes":rows});
-    assert!(accepts(&plan));
-    for field in [
-        "url",
-        "pronounceable_name",
-        "team_name",
-        "monitor_type",
-        "auth_password",
-        "id",
-    ] {
-        let mut wrong = plan.clone();
-        wrong["resource_changes"][0]["change"]["after"][field] = json!("another");
-        assert!(!accepts(&wrong));
+        assert_eq!(out.stderr, b"Error: Unrecognized workspace\n");
     }
 }
