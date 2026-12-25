@@ -22,6 +22,7 @@ jobs:
       contents: read
     outputs:
       revision: ${{ steps.source.outputs.revision }}
+      signer: ${{ steps.site.outputs.signer }}
       environment: ${{ steps.site.outputs.environment }}
       url: ${{ steps.site.outputs.url }}
       worker: ${{ steps.site.outputs.worker }}
@@ -89,7 +90,8 @@ jobs:
       - id: provenance
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh attestation verify candidate/website-candidate.tar --repo "$GITHUB_REPOSITORY" --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/website.yml" --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --signer-digest "$GITHUB_SHA"
+          SIGNER: ${{ needs.resolve.outputs.signer }}
+        run: gh attestation verify candidate/website-candidate.tar --repo "$GITHUB_REPOSITORY" --signer-workflow "$SIGNER" --source-ref refs/heads/main --source-digest "$GITHUB_SHA" --signer-digest "$GITHUB_SHA"
       - id: unpack
         run: tools/target/debug/worker-sites unpack
       - id: validate
