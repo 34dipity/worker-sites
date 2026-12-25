@@ -27,6 +27,8 @@ enum Task {
     Unpack,
     #[command(about = "Check a static Worker configuration before publication")]
     StaticConfig { worker: String },
+    #[command(about = "Require an empty plan in every registered workspace")]
+    CheckLive,
     #[command(about = "Plan existing settings without changing state")]
     Plan { workspace: String },
     #[command(about = "Record existing resources in state and verify the result")]
@@ -188,6 +190,7 @@ fn main() -> Result<()> {
         Task::Unpack => return candidate::unpack(),
         Task::Destination => return publication::destination(),
         Task::CheckAccess { admitted } => return protection::check(admitted),
+        Task::CheckLive => return run::check_live(),
         Task::Plan { workspace } => return run::execute(&workspace, run::Mode::Preview),
         Task::Adopt { workspace } => return run::execute(&workspace, run::Mode::Adopt),
         Task::Inspect { workspace } => workspace,

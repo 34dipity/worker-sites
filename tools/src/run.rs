@@ -34,8 +34,27 @@ pub enum Mode {
     Adopt,
 }
 
+fn prepare() -> Result<super::Catalog> {
+    let catalog = super::catalog()?;
+    ctrlc::set_handler(|| STOP.store(true, Ordering::SeqCst))?;
+    Ok(catalog)
+}
+
+pub fn check_live() -> Result<()> {
+    for workspace in prepare()?.workspaces {
+        let imports = execute_one(&workspace, Mode::Preview)
+            .with_context(|| format!("Check failed for {workspace}"))?;
+        ensure!(imports == 0, "Pending imports for {workspace}");
+    }
+    Ok(())
+}
+
 pub fn execute(workspace: &str, mode: Mode) -> Result<()> {
-    super::catalog()?;
+    prepare()?;
+    execute_one(workspace, mode).map(drop)
+}
+
+fn execute_one(workspace: &str, mode: Mode) -> Result<usize> {
     let (root, provider) = if workspace == "worker-account-alerts" {
         (
             "account",
@@ -64,7 +83,6 @@ pub fn execute(workspace: &str, mode: Mode) -> Result<()> {
     };
     let org = env::var("TF_CLOUD_ORGANIZATION").context("Set TF_CLOUD_ORGANIZATION")?;
     ensure!(!org.trim().is_empty(), "Set TF_CLOUD_ORGANIZATION");
-    ctrlc::set_handler(|| STOP.store(true, Ordering::SeqCst))?;
     let dir = tempfile::Builder::new()
         .permissions(Permissions::from_mode(0o700))
         .tempdir()?;
@@ -142,7 +160,7 @@ pub fn execute(workspace: &str, mode: Mode) -> Result<()> {
         println!("{workspace} imported {count}, follow-up plan empty");
     }
     dir.close()?;
-    Ok(())
+    Ok(count)
 }
 
 fn import(
