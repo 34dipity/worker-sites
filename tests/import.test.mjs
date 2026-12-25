@@ -1,62 +1,10 @@
 import assert from "node:assert/strict";
-import { execFile, spawnSync } from "node:child_process";
-import {
-	copyFileSync,
-	existsSync,
-	mkdirSync,
-	mkdtempSync,
-	readFileSync,
-	rmSync,
-	symlinkSync,
-	writeFileSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
-import { resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { promisify } from "node:util";
 import { serve } from "./cloudflare-api.mts";
+import { setup } from "./terraform-plan.mts";
 
-async function setup(t, exists = true, zone, policies) {
-	const root = policies ? "account" : "sites";
-	assert.ok(
-		existsSync(`${root}/main.tf`),
-		`Missing Terraform root for ${root}`,
-	);
-	const dir = mkdtempSync(resolve(tmpdir(), "worker-plan-"));
-	t.after(() => rmSync(dir, { force: true, recursive: true }));
-	const { account, port, requests } = await serve(t, exists, policies);
-	for (const name of ["catalog", "modules"])
-		symlinkSync(resolve(name), resolve(dir, name));
-	const cwd = resolve(dir, root);
-	mkdirSync(cwd);
-	for (const file of ["main.tf", ".terraform.lock.hcl"])
-		copyFileSync(`${root}/${file}`, resolve(cwd, file));
-	if (policies)
-		copyFileSync("account/policies.json", resolve(cwd, "policies.json"));
-	writeFileSync(
-		resolve(cwd, "fixture.tf"),
-		`provider "cloudflare" { base_url = "http://127.0.0.1:${port}/" }`,
-	);
-	const tf = (...args) =>
-		promisify(execFile)("terraform", args, {
-			cwd,
-			timeout: 60000,
-			env: {
-				PATH: process.env.PATH,
-				HOME: dir,
-				TF_WORKSPACE: policies
-					? "worker-account-alerts"
-					: "worker-site-homepage",
-				TF_VAR_email: "mail@example.org",
-				TF_VAR_account_id: account,
-				TF_VAR_initial_zone_id: zone,
-				CLOUDFLARE_API_TOKEN: "a".repeat(40),
-				TF_PLUGIN_CACHE_DIR: resolve("sites/.terraform/providers"),
-			},
-		});
-	await tf("init", "-input=false", "-no-color", "-lockfile=readonly");
-	return { tf, requests };
-}
 test("rejects unresolved account references before calling Cloudflare", async (t) => {
 	const { tf, requests } = await setup(t);
 	await assert.rejects(
@@ -69,6 +17,7 @@ test("homepage plan imports one domain without remote changes", async (t) => {
 	const { tf, requests } = await setup(t);
 	const { stdout } = await tf("plan", "-input=false", "-no-color");
 	assert.match(stdout, /1 to import, 0 to add, 0 to change, 0 to destroy/);
+	assert.match(stdout, /sakashita\.yasunobu\.dev/);
 	assert.deepEqual([...new Set(requests)], ["GET"]);
 });
 
