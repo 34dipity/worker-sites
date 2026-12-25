@@ -55,3 +55,7 @@ test("access workspaces select only sites with a deployment environment", () => 
 	assert.notEqual(excluded.status, 0);
 	assert.match(excluded.stdout + excluded.stderr, /Invalid index/);
 });
+
+test("monitor the directory pages and app feed at three minute intervals", () => {
+	plans("sites/uptime", "pages", 2);
+});
