@@ -1,0 +1,8 @@
+{
+	"repository": "public-phonebook",
+	"worker": "dial-production",
+	"hostname": "www.dial.page",
+	"environment": "production",
+	"approval": true,
+	"can_admins_bypass": true
+}

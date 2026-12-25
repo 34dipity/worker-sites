@@ -1,0 +1,7 @@
+{
+	"repository": "assets-management",
+	"worker": "assets-management-support",
+	"hostname": "assets-management.yasunobu.dev",
+	"environment": "website-production",
+	"approval": false
+}

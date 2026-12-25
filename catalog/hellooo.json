@@ -1,0 +1,7 @@
+{
+	"repository": "Hellooo",
+	"worker": "hellooo",
+	"hostname": "www.hellooo.email",
+	"environment": null,
+	"approval": false
+}

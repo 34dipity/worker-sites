@@ -1,0 +1,7 @@
+{
+	"repository": "gymemo",
+	"worker": "gymemo-support",
+	"hostname": "gymemo.yasunobu.dev",
+	"environment": "website-production",
+	"approval": true
+}
