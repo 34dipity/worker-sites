@@ -23,10 +23,12 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 8
     permissions:
+      actions: read # SAFETY: Check environment protection and workflow approvals in the calling repository.
       contents: read
     outputs:
       revision: ${{ steps.source.outputs.revision }}
       environment: ${{ steps.site.outputs.environment }}
+      environment_id: ${{ steps.protection.outputs.environment_id }}
       url: ${{ steps.site.outputs.url }}
       worker: ${{ steps.site.outputs.worker }}
       project: ${{ steps.site.outputs.project }}
@@ -51,6 +53,10 @@ jobs:
           install_args: rust
       - id: site
         run: mise x -- cargo run --locked --manifest-path tools/Cargo.toml -- destination >> "$GITHUB_OUTPUT"
+      - id: protection
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/target/debug/worker-sites check-access >> "$GITHUB_OUTPUT"
       - name: Check the authentication method
         env:
           REGISTERED: ${{ steps.site.outputs.auth }}
@@ -63,6 +69,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     permissions:
+      actions: read # SAFETY: Check environment protection and workflow approvals in the calling repository.
       contents: read
     environment:
       name: ${{ needs.resolve.outputs.environment }}
@@ -96,6 +103,11 @@ jobs:
         run: |
           tools/target/debug/worker-sites static-config "$WORKER"
           mise x -- node tools/publish/node_modules/wrangler/bin/wrangler.js deploy --dry-run --config release/wrangler.jsonc
+      - id: admitted
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ENVIRONMENT_ID: ${{ needs.resolve.outputs.environment_id }}
+        run: tools/target/debug/worker-sites check-access --admitted "$ENVIRONMENT_ID"
       - id: credentials
         uses: dopplerhq/secrets-fetch-action@b2b4eeeab4991d60546bcba16f46a189eda9e764 # v2.0.1
         with:
