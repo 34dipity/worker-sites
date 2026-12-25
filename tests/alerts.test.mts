@@ -1,11 +1,8 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import rules from "../account/policies.json" with { type: "json" };
 
-test("account alerts preserve five policies and both usage limits", () => {
-	const path = "account/policies.json";
-	assert.ok(existsSync(path), "Missing account policies");
-	const rules = JSON.parse(readFileSync(path, "utf8"));
+test("account alerts preserve five policies and both usage limits", (): void => {
 	assert.equal(Object.keys(rules).length, 5);
 	assert.equal(
 		rules["Worker issues"].type,
@@ -13,10 +10,11 @@ test("account alerts preserve five policies and both usage limits", () => {
 	);
 	assert.equal(rules["HTTP DDoS attacks"].type, "dos_attack_l7");
 	assert.equal(rules["Universal SSL"].type, "universal_ssl_event_type");
-	for (const [name, value] of [
+	const limits: ["read" | "written", number][] = [
 		["read", 25_000_000_000],
 		["written", 50_000_000],
-	]) {
+	];
+	for (const [name, value] of limits) {
 		const rule = rules[`D1 rows ${name}`];
 		assert.equal(rule.type, "billing_usage_alert");
 		assert.deepEqual(rule.filters, {
@@ -26,8 +24,7 @@ test("account alerts preserve five policies and both usage limits", () => {
 	}
 });
 
-test("import keeps the disabled Worker issues notification", () => {
-	const rules = JSON.parse(readFileSync("account/policies.json", "utf8"));
+test("import keeps the disabled Worker issues notification", (): void => {
 	for (const [name, rule] of Object.entries(rules))
 		assert.equal(rule.enabled, name !== "Worker issues");
 });

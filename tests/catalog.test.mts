@@ -1,15 +1,12 @@
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
+import assets from "../catalog/assets-management.json" with { type: "json" };
+import gymemo from "../catalog/gymemo.json" with { type: "json" };
+import hellooo from "../catalog/hellooo.json" with { type: "json" };
+import homepage from "../catalog/homepage.json" with { type: "json" };
+import phonebook from "../catalog/public-phonebook.json" with { type: "json" };
 
-function site(name) {
-	const path = new URL(`../catalog/${name}.json`, import.meta.url);
-	assert.ok(existsSync(path), `Missing site definition for ${name}`);
-	return JSON.parse(readFileSync(path, "utf8"));
-}
-
-test("homepage preserves the existing domain and deployment boundary", () => {
-	const homepage = site("homepage");
+test("homepage preserves the existing domain and deployment boundary", (): void => {
 	assert.equal(homepage.repository, "yasunobu.dev");
 	assert.equal(homepage.worker, "yasunobu-homepage");
 	assert.equal(homepage.hostname, "sakashita.yasunobu.dev");
@@ -17,8 +14,14 @@ test("homepage preserves the existing domain and deployment boundary", () => {
 	assert.equal(homepage.approval, false);
 });
 
-test("existing sites retain distinct Workers and approvals", () => {
-	const contracts = [
+test("existing sites retain distinct Workers and approvals", (): void => {
+	const sites = {
+		"assets-management": assets,
+		gymemo,
+		hellooo,
+		"public-phonebook": phonebook,
+	};
+	const contracts: [string, string, string, string | null, boolean][] = [
 		[
 			"gymemo",
 			"gymemo-support",
@@ -49,7 +52,11 @@ test("existing sites retain distinct Workers and approvals", () => {
 		environment,
 		approval,
 	] of contracts) {
-		const current = site(repository.toLowerCase());
+		const current = Object.values(sites).find(
+			(site: (typeof sites)[keyof typeof sites]): boolean =>
+				site.repository === repository,
+		);
+		assert.ok(current);
 		assert.deepEqual(
 			[
 				current.repository,
