@@ -5,6 +5,7 @@ import {
 	existsSync,
 	mkdirSync,
 	mkdtempSync,
+	readFileSync,
 	rmSync,
 	symlinkSync,
 	writeFileSync,
@@ -15,10 +16,11 @@ import { resolve } from "node:path";
 import { test } from "node:test";
 import { promisify } from "node:util";
 
-async function setup(t, exists = true, zone) {
+async function setup(t, exists = true, zone, policies) {
+	const root = policies ? "account" : "sites";
 	assert.ok(
-		existsSync("sites/main.tf"),
-		"The site root must plan the existing homepage",
+		existsSync(`${root}/main.tf`),
+		`Missing Terraform root for ${root}`,
 	);
 	const dir = mkdtempSync(resolve(tmpdir(), "worker-plan-"));
 	t.after(() => rmSync(dir, { force: true, recursive: true }));
@@ -35,15 +37,21 @@ async function setup(t, exists = true, zone) {
 	const server = createServer((req, res) => {
 		const u = new URL(req.url, "http://localhost");
 		const path = `/accounts/${account}/workers/domains`;
+		const base = `/accounts/${account}/alerting/v3/policies`;
+		const match =
+			policies &&
+			(u.pathname === base
+				? policies
+				: policies.find((p) => u.pathname === `${base}/${p.id}`));
 		const list =
 			u.pathname === path && u.searchParams.get("hostname") === domain.hostname;
 		requests.push(req.method);
-		const ok = list || u.pathname === `${path}/${domain.id}`;
+		const ok = Boolean(match) || list || u.pathname === `${path}/${domain.id}`;
 		res.writeHead(ok ? 200 : 404, { "content-type": "application/json" });
 		res.end(
 			JSON.stringify({
 				success: ok,
-				result: list ? (exists ? [domain] : []) : domain,
+				result: match ?? (list ? (exists ? [domain] : []) : domain),
 				errors: [],
 				messages: [],
 			}),
@@ -53,10 +61,12 @@ async function setup(t, exists = true, zone) {
 	t.after(() => server.close());
 	for (const name of ["catalog", "modules"])
 		symlinkSync(resolve(name), resolve(dir, name));
-	const cwd = resolve(dir, "sites");
+	const cwd = resolve(dir, root);
 	mkdirSync(cwd);
 	for (const file of ["main.tf", ".terraform.lock.hcl"])
-		copyFileSync(`sites/${file}`, resolve(cwd, file));
+		copyFileSync(`${root}/${file}`, resolve(cwd, file));
+	if (policies)
+		copyFileSync("account/policies.json", resolve(cwd, "policies.json"));
 	writeFileSync(
 		resolve(cwd, "fixture.tf"),
 		`provider "cloudflare" { base_url = "http://127.0.0.1:${server.address().port}/" }`,
@@ -68,7 +78,10 @@ async function setup(t, exists = true, zone) {
 			env: {
 				PATH: process.env.PATH,
 				HOME: dir,
-				TF_WORKSPACE: "worker-site-homepage",
+				TF_WORKSPACE: policies
+					? "worker-account-alerts"
+					: "worker-site-homepage",
+				TF_VAR_email: "mail@example.org",
 				TF_VAR_account_id: account,
 				TF_VAR_initial_zone_id: zone,
 				CLOUDFLARE_API_TOKEN: "a".repeat(40),
@@ -107,4 +120,24 @@ test("new site requires an unused hostname and an explicit zone", async (t) => {
 	await assert.rejects(tf(...plan), /Require one active connection/);
 	for (const calls of [requests, existing.requests, fresh.requests])
 		assert.deepEqual([...new Set(calls)], ["GET"]);
+});
+
+test("notification plans import five named policies without other changes", async (t) => {
+	const rules = JSON.parse(readFileSync("account/policies.json", "utf8"));
+	const policies = Object.entries(rules).map(([name, rule], index) => ({
+		id: String(index + 1).repeat(32),
+		name: `Public Phonebook ${name}`,
+		alert_type: rule.type,
+		description: rule.description,
+		enabled: rule.enabled,
+		filters: rule.filters,
+		mechanisms: { email: [{ id: "mail@example.org" }] },
+	}));
+	const { tf, requests } = await setup(t, true, undefined, policies);
+	const plan = ["plan", "-input=false", "-no-color"];
+	const { stdout } = await tf(...plan);
+	assert.match(stdout, /5 to import, 0 to add, 0 to change, 0 to destroy/);
+	policies[0].name = policies[1].name;
+	await assert.rejects(tf(...plan), /Require exactly one/);
+	assert.deepEqual([...new Set(requests)], ["GET"]);
 });
