@@ -44,7 +44,10 @@ fn credentials_follow_verification_in_the_registered_environment() {
         assert_eq!(input.len(), 1);
         assert_eq!(input["artifact"]["required"], true);
         let resolve = &workflow["jobs"]["resolve"];
-        assert_eq!(resolve["permissions"], json!({"contents":"read"}));
+        assert_eq!(
+            resolve["permissions"],
+            json!({"actions":"read","contents":"read"})
+        );
         assert!(resolve["environment"].is_null());
         assert_eq!(
             resolve["steps"].as_array().unwrap().last().unwrap()["env"]["REQUESTED"],
@@ -56,9 +59,9 @@ fn credentials_follow_verification_in_the_registered_environment() {
             "${{ needs.resolve.outputs.environment }}"
         );
         let permissions = if oidc {
-            json!({"contents":"read","id-token":"write","attestations":"read"})
+            json!({"actions":"read","contents":"read","id-token":"write","attestations":"read"})
         } else {
-            json!({"contents":"read"})
+            json!({"actions":"read","contents":"read"})
         };
         assert_eq!(job["permissions"], permissions);
         let mut steps = job["steps"].as_array().unwrap().clone();
@@ -147,4 +150,43 @@ fn attestation_signer_follows_the_registered_workflow() {
     assert_eq!(step["env"]["SIGNER"], "${{ needs.resolve.outputs.signer }}");
     let command = step["run"].as_str().unwrap();
     assert!(command.contains(r#"--signer-workflow "$SIGNER""#));
+}
+
+#[test]
+fn publishers_verify_the_same_environment_before_and_after_admission() {
+    for file in ["publish-static-site", "publish-attested-site"] {
+        let jobs = &yaml(&format!("workflows/{file}"))["jobs"];
+        let resolve = &jobs["resolve"];
+        assert_eq!(
+            resolve["outputs"]["environment_id"],
+            "${{ steps.protection.outputs.environment_id }}"
+        );
+        for (job, id, prior) in [
+            ("resolve", "protection", "site"),
+            ("publish", "admitted", "validate"),
+        ] {
+            let steps = jobs[job]["steps"].as_array().unwrap();
+            let position = |name: &str| steps.iter().position(|step| step["id"] == name).unwrap();
+            let gate = &steps[position(id)];
+            assert!(position(prior) < position(id));
+            assert!(gate["if"].is_null() && gate["continue-on-error"].is_null());
+            assert_eq!(gate["env"]["GH_TOKEN"], "${{ github.token }}");
+            if job == "publish" {
+                assert!(position(id) < position("credentials"));
+                assert_eq!(
+                    gate["env"]["ENVIRONMENT_ID"],
+                    "${{ needs.resolve.outputs.environment_id }}"
+                );
+                assert_eq!(
+                    gate["run"],
+                    r#"tools/target/debug/worker-sites check-access --admitted "$ENVIRONMENT_ID""#
+                );
+            } else {
+                assert_eq!(
+                    gate["run"],
+                    r#"tools/target/debug/worker-sites check-access >> "$GITHUB_OUTPUT""#
+                );
+            }
+        }
+    }
 }
