@@ -1,11 +1,14 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
-import { test } from "node:test";
-import { serve } from "./cloudflare-api.mts";
+import { type SpawnSyncReturns, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { type TestContext, test } from "node:test";
+import rules from "../account/policies.json" with { type: "json" };
+import { type Policy, serve } from "./cloudflare-api.mts";
 import { setup } from "./terraform-plan.mts";
 
-test("rejects unresolved account references before calling Cloudflare", async (t) => {
+type Rule = (typeof rules)[keyof typeof rules];
+
+test("rejects unresolved account references before calling Cloudflare", async (t: TestContext): Promise<void> => {
 	const { tf, requests } = await setup(t);
 	await assert.rejects(
 		tf("plan", "-var=account_id=unresolved", "-no-color", "-input=false"),
@@ -13,7 +16,7 @@ test("rejects unresolved account references before calling Cloudflare", async (t
 	);
 	assert.deepEqual(requests, []);
 });
-test("homepage plan imports one domain without remote changes", async (t) => {
+test("homepage plan imports one domain without remote changes", async (t: TestContext): Promise<void> => {
 	const { tf, requests } = await setup(t);
 	const { stdout } = await tf("plan", "-input=false", "-no-color");
 	assert.match(stdout, /1 to import, 0 to add, 0 to change, 0 to destroy/);
@@ -21,7 +24,7 @@ test("homepage plan imports one domain without remote changes", async (t) => {
 	assert.deepEqual([...new Set(requests)], ["GET"]);
 });
 
-test("new site requires an unused hostname and an explicit zone", async (t) => {
+test("new site requires an unused hostname and an explicit zone", async (t: TestContext): Promise<void> => {
 	const { tf, requests } = await setup(t, false);
 	const plan = ["plan", "-input=false", "-no-color"];
 	const zone = "c".repeat(32);
@@ -37,32 +40,34 @@ test("new site requires an unused hostname and an explicit zone", async (t) => {
 		assert.deepEqual([...new Set(calls)], ["GET"]);
 });
 
-test("notification plans import five named policies without other changes", async (t) => {
-	const rules = JSON.parse(readFileSync("account/policies.json", "utf8"));
-	const policies = Object.entries(rules).map(([name, rule], index) => ({
-		id: String(index + 1).repeat(32),
-		name: `Public Phonebook ${name}`,
-		alert_type: rule.type,
-		description: rule.description,
-		enabled: rule.enabled,
-		filters: rule.filters,
-		mechanisms: { email: [{ id: "mail@example.org" }] },
-	}));
+test("notification plans import five named policies without other changes", async (t: TestContext): Promise<void> => {
+	const policies = Object.entries(rules).map(
+		([name, rule]: [string, Rule], index: number): Policy => ({
+			id: String(index + 1).repeat(32),
+			name: `Public Phonebook ${name}`,
+			alert_type: rule.type,
+			description: rule.description,
+			enabled: rule.enabled,
+			filters: "filters" in rule ? rule.filters : undefined,
+			mechanisms: { email: [{ id: "mail@example.org" }] },
+		}),
+	);
 	const { tf, requests } = await setup(t, true, undefined, policies);
 	const plan = ["plan", "-input=false", "-no-color"];
 	const { stdout } = await tf(...plan);
 	assert.match(stdout, /5 to import, 0 to add, 0 to change, 0 to destroy/);
+	assert.ok(policies[0] && policies[1]);
 	policies[0].name = policies[1].name;
 	await assert.rejects(tf(...plan), /Require exactly one/);
 	assert.deepEqual([...new Set(requests)], ["GET"]);
 });
 
-test("saved domain plans are bound to the selected site", async (t) => {
+test("saved domain plans are bound to the selected site", async (t: TestContext): Promise<void> => {
 	assert.ok(existsSync("tools/src/main.rs"), "Missing saved plan inspection");
 	const { tf } = await setup(t);
 	await tf("plan", "-out=candidate.tfplan", "-input=false", "-no-color");
 	const { stdout: input } = await tf("show", "-json", "candidate.tfplan");
-	function inspect(workspace) {
+	function inspect(workspace: string): SpawnSyncReturns<string> {
 		return spawnSync(
 			"cargo",
 			[
@@ -93,7 +98,7 @@ test("saved domain plans are bound to the selected site", async (t) => {
 	}
 });
 
-test("Cloudflare fixture rejects requests outside the declared APIs", async (t) => {
+test("Cloudflare fixture rejects requests outside the declared APIs", async (t: TestContext): Promise<void> => {
 	const { port, requests } = await serve(t, true);
 	const response = await fetch(`http://127.0.0.1:${port}/unregistered`);
 	assert.equal(response.headers.get("content-type"), "application/json");
