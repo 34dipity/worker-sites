@@ -11,7 +11,11 @@ Define the GitHub environment and its approval policy in the same file.
 Omit `publication` for a scripted Worker.
 
 For pushes or manual dispatches on `main`, use `token` with the [static site workflow](../.github/workflows/publish-static-site.yml).
-Pass the environment secret `DOPPLER_TOKEN` by name.
+Store `DOPPLER_TOKEN` in the deployment environment.
+[GitHub requires the caller to pass the secret by name](https://docs.github.com/en/actions/how-tos/reuse-automations/reuse-workflows) when the deployment environment holds the value.
+The `required` flag checks for the mapping.
+The job with the environment receives the value.
+Keep the token out of repository and organization secrets.
 
 For manual dispatches with provenance checks, use `attested-oidc` with the [attested site workflow](../.github/workflows/publish-attested-site.yml).
 Provide the environment variable `DOPPLER_IDENTITY_ID`.
@@ -50,6 +54,7 @@ publish:
   needs: verify
   if: github.ref == 'refs/heads/main'
   permissions:
+    actions: read
     contents: read
   uses: 34dipity/worker-sites/.github/workflows/publish-static-site.yml@COMMIT_SHA
   with:
@@ -60,7 +65,11 @@ publish:
 
 For an attested site, select `publish-attested-site.yml`, remove the secrets mapping, and grant `id-token: write` and `attestations: read`.
 The caller must run from the registered workflow on `main`.
-The shared job checks the archive and runs a Wrangler dry run before fetching publication credentials.
+The publisher checks the live [environment](https://docs.github.com/en/rest/deployments/environments#get-an-environment) and [deployment branch policy](https://docs.github.com/en/rest/deployments/branch-policies#list-deployment-branch-policies) before requesting access and again before fetching credentials.
+A changed environment ID stops publication.
+If the site requires approval, the publisher checks the [run's approval history](https://docs.github.com/en/rest/actions/workflow-runs#get-the-review-history-for-a-workflow-run) for the registered reviewer and current environment ID.
+The attested workflow verifies that the registered caller signed the archive at the source commit.
+Both workflows check the archive and run a Wrangler dry run before fetching publication credentials.
 A failed check stops publication.
 
 ## Verify a deployment

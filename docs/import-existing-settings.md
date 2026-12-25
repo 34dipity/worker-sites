@@ -51,10 +51,30 @@ mise x -- just plan worker-access-homepage
 The import command generates and checks a fresh plan in a private temporary directory.
 It applies the checked file when imports remain and checks the result again.
 Expect zero imports and no remote changes.
-Run the domain and account checks independently.
+
+Review the domain plan and get approval for the domain import.
 
 ```sh
 mise x -- just plan worker-site-homepage
+```
+
+After approval, record the domain and verify the result.
+
+```sh
+mise x -- just adopt worker-site-homepage
+mise x -- just plan worker-site-homepage
+```
+
+Review the account plan for all five notification policies.
+
+```sh
+mise x -- just plan worker-account-alerts
+```
+
+After approval for all five policies, record the account settings and verify the result.
+
+```sh
+mise x -- just adopt worker-account-alerts
 mise x -- just plan worker-account-alerts
 ```
 
@@ -70,7 +90,11 @@ Keep raw plans and provider diagnostics private.
 ## Add another site
 
 Copy a matching catalog entry and choose a unique filename, hostname, Worker, and repository environment.
-Set `approval` to match the required reviewer and preserve the existing administrator bypass policy.
+Set `approval` to true for a single required reviewer named `34dipity` with self-review allowed.
+Set it to false for an environment without required reviewers.
+Preserve the existing administrator bypass policy.
+For a different reviewer or review policy, extend the access module and publication checks before importing the environment.
+The import command rejects a plan that changes the reviewer.
 Run the checks and create the applicable workspaces.
 Import the live settings before switching to [shared publication](publish-static-sites.md).
 
