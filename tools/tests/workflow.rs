@@ -87,6 +87,30 @@ fn credentials_follow_verification_in_the_registered_environment() {
 }
 
 #[test]
+fn publishers_check_the_download_before_reading_site_files() {
+    for file in ["publish-static-site", "publish-attested-site"] {
+        let workflow = yaml(&format!("workflows/{file}"));
+        let steps = workflow["jobs"]["publish"]["steps"].as_array().unwrap();
+        let index = steps.iter().position(|s| s["id"] == "download").unwrap();
+        let inputs = &steps[index]["with"];
+        assert_eq!(inputs["artifact-ids"], "${{ inputs.artifact }}");
+        assert_eq!(inputs["digest-mismatch"], "error");
+        assert_eq!(inputs["skip-decompress"], true);
+        assert_eq!(inputs["path"], "download");
+        assert_eq!(
+            steps[index + 1]["run"],
+            "tools/target/debug/worker-sites read-artifact"
+        );
+        let next = if file == "publish-attested-site" {
+            "provenance"
+        } else {
+            "unpack"
+        };
+        assert_eq!(steps[index + 2]["id"], next);
+    }
+}
+
+#[test]
 fn token_callers_must_bind_the_deployment_secret_by_name() {
     let token = yaml("workflows/publish-static-site");
     let oidc = yaml("workflows/publish-attested-site");

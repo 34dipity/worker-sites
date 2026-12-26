@@ -15,3 +15,4 @@ It never applies a plan.
 [Isolate publication permissions by service](adr/isolate-publication-permissions-by-service.md) explains the workspace boundaries.
 [Import existing settings without remote changes](adr/import-existing-settings-without-remote-changes.md) describes the plan checks.
 [Publish verified static files from a shared workflow](adr/publish-verified-static-artifacts.md) explains the archive and authentication requirements.
+[Verify the site archive before extraction](adr/verify-the-site-archive-before-extraction.md) covers the two files inside the downloaded ZIP archive.

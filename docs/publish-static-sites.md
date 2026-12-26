@@ -67,6 +67,9 @@ sha256sum website-candidate.tar > website-candidate.sha256
 
 For an attested site, include the verified dependency inventory as `website-sbom.cdx.json` in the archive and attest the archive from the calling workflow.
 Upload the archive and checksum as one artifact.
+Place both files at the root of the ZIP archive and omit other entries.
+The publisher checks the ZIP digest before reading the two files.
+It accepts a site archive up to 128 MiB and a checksum file up to 128 bytes.
 Export the upload step's `artifact-id` as the verification job's `artifact` output.
 
 ## Call the publisher
