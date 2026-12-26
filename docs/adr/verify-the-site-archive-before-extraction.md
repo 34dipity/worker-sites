@@ -9,7 +9,8 @@ status: proposed
 
 The [shared publisher](publish-verified-static-artifacts.md) receives one artifact ID.
 The [download action](https://github.com/actions/download-artifact/tree/v8.0.2) extracts ZIP entries through a deprecated Node.js buffer constructor.
-The publisher needs two files from the ZIP archive.
+The publisher read two files and ignored extra entries.
+It imposed no size limit on the site archive or checksum.
 
 ## Decision
 
@@ -25,7 +26,9 @@ Changing the upload format would require coordinating every caller.
 ## Consequences
 
 The publisher maintains a [ZIP reader](https://docs.rs/zip/9.10.1/zip/read/struct.ZipArchive.html) and rejects extra files.
-Callers keep the same inputs and permissions.
+Callers keep the same workflow inputs and permissions.
+Before updating the workflow reference, upload exactly two regular files at the ZIP root.
+Keep `website-candidate.tar` between 1 byte and 128 MiB and `website-candidate.sha256` between 1 and 128 bytes.
 
 ## Confirmation
 
