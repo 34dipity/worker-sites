@@ -41,6 +41,6 @@ check: format-check catalog (validate "modules/domain" "default") (validate "mod
     cargo test --locked --manifest-path tools/Cargo.toml
     tests/node_modules/.bin/tsc -p tests --pretty false
     node --test tests/*.test.mts
-    actionlint
+    arbitre --no-online
     zizmor --offline --persona pedantic --strict-collection --no-config -- .github/workflows
     gitleaks git --redact --no-banner
