@@ -1,3 +1,4 @@
+mod artifact;
 mod candidate;
 mod protection;
 mod publication;
@@ -23,6 +24,8 @@ enum Task {
         #[arg(long)]
         admitted: Option<u64>,
     },
+    #[command(about = "Read the site and checksum from one downloaded artifact")]
+    ReadArtifact,
     #[command(about = "Check the publication archive and extract regular files")]
     Unpack,
     #[command(about = "Check a static Worker configuration before publication")]
@@ -187,6 +190,7 @@ fn main() -> Result<()> {
             return Ok(());
         }
         Task::StaticConfig { worker } => return candidate::config(&worker),
+        Task::ReadArtifact => return artifact::read(),
         Task::Unpack => return candidate::unpack(),
         Task::Destination => return publication::destination(),
         Task::CheckAccess { admitted } => return protection::check(admitted),
